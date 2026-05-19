@@ -1,0 +1,1043 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>XAI Manager</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --primary: #4f46e5;
+        --primary-dark: #4338ca;
+        --primary-light: rgba(79, 70, 229, 0.08);
+        --purple: #7c3aed;
+        --cyan: #06b6d4;
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --border: #e2e8f0;
+        --text: #0f172a;
+        --muted: #64748b;
+        --success: #10b981;
+        --success-bg: #d1fae5;
+        --danger: #ef4444;
+        --danger-bg: #fef2f2;
+        --radius-card: 14px;
+        --radius-input: 10px;
+        --shadow-sm:
+          0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+        --shadow-md:
+          0 4px 16px rgba(0, 0, 0, 0.07), 0 2px 4px rgba(0, 0, 0, 0.04);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: "Inter", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+      }
+
+      /* ── Navbar ──────────────────────────────────────────── */
+      .app-nav {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 0 1.5rem;
+        height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        position: sticky;
+        top: 0;
+        z-index: 200;
+        box-shadow: var(--shadow-sm);
+      }
+
+      .nav-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        text-decoration: none;
+      }
+      .nav-logo {
+        width: 34px;
+        height: 34px;
+        background: linear-gradient(135deg, var(--primary), var(--purple));
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.7rem;
+        font-weight: 800;
+        color: #fff;
+        letter-spacing: -0.03em;
+        flex-shrink: 0;
+      }
+      .nav-title {
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--text);
+        letter-spacing: -0.02em;
+      }
+      .nav-title span {
+        color: var(--primary);
+      }
+
+      .nav-right {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+      }
+      .user-chip {
+        background: var(--primary-light);
+        color: var(--primary);
+        border-radius: 100px;
+        padding: 0.28rem 0.8rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+      }
+      .btn-signout {
+        background: transparent;
+        border: 1.5px solid var(--border);
+        border-radius: 8px;
+        padding: 0.28rem 0.8rem;
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: var(--muted);
+        text-decoration: none;
+        transition:
+          border-color 0.15s,
+          color 0.15s;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      .btn-signout:hover {
+        border-color: var(--danger);
+        color: var(--danger);
+      }
+
+      /* ── Page wrapper ────────────────────────────────────── */
+      .page {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 2rem 1.5rem 3rem;
+      }
+
+      .page-heading {
+        font-size: 1.45rem;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        margin-bottom: 0.3rem;
+      }
+      .page-sub {
+        font-size: 0.875rem;
+        color: var(--muted);
+        margin-bottom: 1.75rem;
+      }
+
+      /* ── Shared card ─────────────────────────────────────── */
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-sm);
+        padding: 1.75rem;
+      }
+
+      /* ── Form section labels ─────────────────────────────── */
+      .sec-head {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        margin-bottom: 1.1rem;
+      }
+      .sec-num {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--primary);
+        color: #fff;
+        font-size: 0.68rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .sec-title {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--text);
+      }
+      .sec-note {
+        font-size: 0.78rem;
+        font-weight: 400;
+        color: var(--muted);
+        margin-left: 0.25rem;
+      }
+
+      /* ── Inputs ──────────────────────────────────────────── */
+      .field-label {
+        display: block;
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: var(--muted);
+        margin-bottom: 0.35rem;
+        letter-spacing: 0.01em;
+      }
+
+      .field-input {
+        width: 100%;
+        border: 1.5px solid var(--border);
+        border-radius: var(--radius-input);
+        padding: 0.6rem 0.85rem;
+        font-size: 0.88rem;
+        font-family: inherit;
+        color: var(--text);
+        background: #fff;
+        transition:
+          border-color 0.18s,
+          box-shadow 0.18s;
+        outline: none;
+      }
+      .field-input::placeholder {
+        color: #94a3b8;
+      }
+      .field-input:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+      }
+
+      .json-area {
+        font-family: "Fira Code", "Cascadia Code", "Consolas", monospace;
+        font-size: 0.8rem;
+        line-height: 1.65;
+        background: #f8fafc;
+        resize: vertical;
+        min-height: 190px;
+      }
+
+      /* ── Upload areas ────────────────────────────────────── */
+      .upload-zone {
+        border: 1.5px dashed var(--border);
+        border-radius: var(--radius-input);
+        padding: 1.1rem 1rem;
+        text-align: center;
+        cursor: pointer;
+        transition:
+          border-color 0.18s,
+          background 0.18s;
+        background: #fafbfc;
+        position: relative;
+      }
+      .upload-zone:hover {
+        border-color: var(--primary);
+        background: var(--primary-light);
+      }
+      .upload-zone input[type="file"] {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+        width: 100%;
+        height: 100%;
+      }
+      .upload-icon-wrap {
+        font-size: 1.3rem;
+        margin-bottom: 0.3rem;
+      }
+      .upload-main {
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      .upload-main strong {
+        color: var(--primary);
+      }
+      .upload-hint {
+        font-size: 0.72rem;
+        color: #94a3b8;
+        margin-top: 0.15rem;
+      }
+      .upload-selected {
+        display: none;
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: var(--primary);
+        margin-top: 0.3rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 240px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+
+      /* OR divider */
+      .or-divider {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        margin: 0.65rem 0;
+        color: var(--muted);
+        font-size: 0.75rem;
+        font-weight: 500;
+      }
+      .or-divider::before,
+      .or-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--border);
+      }
+
+      /* Section separator */
+      .sec-sep {
+        border: none;
+        border-top: 1px solid var(--border);
+        margin: 1.4rem 0;
+      }
+
+      /* ── Generate button ─────────────────────────────────── */
+      .btn-generate {
+        display: block;
+        width: 100%;
+        padding: 0.85rem;
+        margin-top: 1.3rem;
+        border: none;
+        border-radius: 11px;
+        background: linear-gradient(
+          135deg,
+          var(--primary) 0%,
+          var(--purple) 100%
+        );
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.92rem;
+        font-family: inherit;
+        cursor: pointer;
+        box-shadow: 0 4px 14px rgba(79, 70, 229, 0.32);
+        transition:
+          opacity 0.18s,
+          transform 0.15s,
+          box-shadow 0.18s;
+        letter-spacing: 0.01em;
+      }
+      .btn-generate:hover:not(:disabled) {
+        opacity: 0.91;
+        transform: translateY(-1px);
+        box-shadow: 0 6px 20px rgba(79, 70, 229, 0.42);
+      }
+      .btn-generate:active:not(:disabled) {
+        transform: translateY(0);
+      }
+      .btn-generate:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
+      }
+
+      /* ── Result panel ────────────────────────────────────── */
+      .result-panel {
+        height: 100%;
+      }
+      .result-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-sm);
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 480px;
+        overflow: hidden;
+      }
+
+      .result-topbar {
+        padding: 0.9rem 1.4rem;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        background: var(--surface);
+      }
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #cbd5e1;
+        flex-shrink: 0;
+        transition: background 0.3s;
+      }
+      .status-dot.pulsing {
+        background: var(--primary);
+        animation: blink 1.2s ease-in-out infinite;
+      }
+      .status-dot.done {
+        background: var(--success);
+        animation: none;
+      }
+      .status-dot.err {
+        background: var(--danger);
+        animation: none;
+      }
+
+      @keyframes blink {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.25;
+        }
+      }
+
+      .result-topbar-title {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .result-body {
+        flex: 1;
+        padding: 1.5rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+
+      /* ── Idle state: algorithm grid ──────────────────────── */
+      .algo-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.55rem;
+        width: 100%;
+        margin-bottom: 1.25rem;
+      }
+      .algo-tile {
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 0.7rem 0.85rem;
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+      }
+      .algo-tile:hover {
+        border-color: var(--primary);
+        background: var(--primary-light);
+      }
+      /* 5th tile spans both columns */
+      .algo-tile:nth-child(5) {
+        grid-column: 1 / -1;
+      }
+
+      .algo-name {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: var(--text);
+        margin-bottom: 0.2rem;
+      }
+      .algo-desc {
+        font-size: 0.7rem;
+        color: var(--muted);
+        line-height: 1.35;
+      }
+
+      .idle-note {
+        font-size: 0.82rem;
+        color: var(--muted);
+        text-align: center;
+        padding-top: 0.85rem;
+        border-top: 1px solid var(--border);
+        width: 100%;
+      }
+
+      /* ── Processing state ────────────────────────────────── */
+      .spinner {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        border: 3px solid var(--border);
+        border-top-color: var(--primary);
+        animation: spin 0.85s linear infinite;
+        margin-bottom: 1.1rem;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .proc-title {
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: var(--text);
+        margin-bottom: 0.35rem;
+      }
+      .proc-sub {
+        font-size: 0.8rem;
+        color: var(--muted);
+        text-align: center;
+        line-height: 1.6;
+        max-width: 280px;
+      }
+
+      /* ── Success state ───────────────────────────────────── */
+      .success-icon {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: var(--success-bg);
+        color: var(--success);
+        font-size: 1.3rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 0.9rem;
+        font-weight: 700;
+      }
+      .success-title {
+        font-size: 1.1rem;
+        font-weight: 800;
+        color: var(--text);
+        letter-spacing: -0.02em;
+        margin-bottom: 0.2rem;
+      }
+      .success-id {
+        font-family: "Fira Code", monospace;
+        font-size: 0.72rem;
+        color: var(--muted);
+        margin-bottom: 1.25rem;
+      }
+
+      .dl-row {
+        display: flex;
+        gap: 0.65rem;
+        width: 100%;
+      }
+      .dl-btn {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.95rem 0.75rem;
+        border-radius: 11px;
+        text-decoration: none;
+        font-size: 0.8rem;
+        font-weight: 600;
+        transition:
+          transform 0.15s,
+          box-shadow 0.15s;
+        border: 1.5px solid transparent;
+      }
+      .dl-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md);
+      }
+
+      .dl-btn-json {
+        background: #eff6ff;
+        border-color: #bfdbfe;
+        color: #1d4ed8;
+      }
+      .dl-btn-pdf {
+        background: var(--danger-bg);
+        border-color: #fecaca;
+        color: #b91c1c;
+      }
+      .dl-btn-icon {
+        font-size: 1.25rem;
+      }
+
+      /* ── Error state ─────────────────────────────────────── */
+      .error-icon {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: var(--danger-bg);
+        color: var(--danger);
+        font-size: 1.3rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 0.9rem;
+        font-weight: 700;
+      }
+      .error-title {
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--danger);
+        margin-bottom: 0.4rem;
+      }
+      .error-msg {
+        font-size: 0.8rem;
+        color: var(--muted);
+        text-align: center;
+        max-width: 280px;
+        line-height: 1.55;
+      }
+
+      /* ── Animation ───────────────────────────────────────── */
+      .fade-up {
+        animation: fade-up 0.28s ease-out;
+      }
+      @keyframes fade-up {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* ── Mobile ──────────────────────────────────────────── */
+      @media (max-width: 991px) {
+        .result-panel {
+          margin-top: 0;
+        }
+        .result-card {
+          min-height: 320px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Navbar -->
+    <nav class="app-nav">
+      <a
+        class="nav-brand"
+        href="#"
+      >
+        <div class="nav-logo">XAI</div>
+        <span class="nav-title">Manager<span>.</span></span>
+      </a>
+      <div class="nav-right">
+        <span class="user-chip">{{ current_user.username }}</span>
+        <a
+          href="{{ url_for('logout') }}"
+          class="btn-signout"
+          >Sign out</a
+        >
+      </div>
+    </nav>
+
+    <!-- Page body -->
+    <div class="page">
+      <h1 class="page-heading">Generate Risk Report</h1>
+      <p class="page-sub">
+        Upload a trained model and input features to run a full XAI analysis.
+      </p>
+
+      <div class="row g-4 align-items-start">
+        <!-- ── Left: Form ───────────────────────────────────── -->
+        <div class="col-lg-6">
+          <div class="card">
+            <form
+              id="reportForm"
+              novalidate
+            >
+              <!-- Section 1 -->
+              <div class="sec-head">
+                <div class="sec-num">1</div>
+                <span class="sec-title">Model Source</span>
+              </div>
+
+              <div style="margin-bottom: 0.75rem">
+                <label class="field-label"
+                  >URL to model file (.pkl or .h5)</label
+                >
+                <input
+                  class="field-input"
+                  type="url"
+                  id="modelUrl"
+                  name="model_url"
+                  placeholder="https://example.com/model.pkl"
+                />
+              </div>
+
+              <div class="or-divider">OR</div>
+
+              <div>
+                <label class="field-label">Upload model file</label>
+                <div
+                  class="upload-zone"
+                  id="modelZone"
+                >
+                  <input
+                    type="file"
+                    id="modelFile"
+                    name="model_file"
+                    accept=".pkl,.h5"
+                  />
+                  <div class="upload-main">
+                    <strong>Choose file</strong> or drag &amp; drop
+                  </div>
+                  <div class="upload-hint">.pkl or .h5 &mdash; max 200 MB</div>
+                  <div
+                    class="upload-selected"
+                    id="modelName"
+                  ></div>
+                </div>
+              </div>
+
+              <hr class="sec-sep" />
+
+              <!-- Section 2 -->
+              <div class="sec-head">
+                <div class="sec-num">2</div>
+                <span class="sec-title">Background Data</span>
+                <span class="sec-note">(optional)</span>
+              </div>
+
+              <div>
+                <label class="field-label"
+                  >Required for string features &mdash; improves SHAP, LIME, and
+                  DiCE quality</label
+                >
+                <div
+                  class="upload-zone"
+                  id="bgZone"
+                >
+                  <input
+                    type="file"
+                    id="bgFile"
+                    name="bg_file"
+                    accept=".csv"
+                  />
+                  <div class="upload-main">
+                    <strong>Choose CSV</strong> or drag &amp; drop
+                  </div>
+                  <div class="upload-hint">
+                    Same column names as your features
+                  </div>
+                  <div
+                    class="upload-selected"
+                    id="bgName"
+                  ></div>
+                </div>
+              </div>
+
+              <hr class="sec-sep" />
+
+              <!-- Section 3 -->
+              <div class="sec-head">
+                <div class="sec-num">3</div>
+                <span class="sec-title">Input Features (JSON)</span>
+              </div>
+
+              <textarea
+                class="field-input json-area"
+                id="jsonInput"
+                name="json"
+                rows="9"
+                required
+              >
+{{ example_json }}</textarea
+              >
+
+              <!-- Submit -->
+              <button
+                type="submit"
+                class="btn-generate"
+                id="submitBtn"
+              >
+                Generate Report →
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- ── Right: Result panel ──────────────────────────── -->
+        <div class="col-lg-6 result-panel">
+          <div class="result-card">
+            <div class="result-topbar">
+              <div
+                class="status-dot"
+                id="statusDot"
+              ></div>
+              <span
+                class="result-topbar-title"
+                id="panelTitle"
+                >Analysis Pipeline</span
+              >
+            </div>
+
+            <div
+              class="result-body"
+              id="resultBody"
+            >
+              <!-- IDLE -->
+              <div
+                id="stateIdle"
+                class="w-100"
+              >
+                <div class="algo-grid">
+                  <div class="algo-tile">
+                    <div class="algo-name">SHAP</div>
+                    <div class="algo-desc">
+                      Shapley value feature attribution
+                    </div>
+                  </div>
+                  <div class="algo-tile">
+                    <div class="algo-name">LIME</div>
+                    <div class="algo-desc">Local linear approximation</div>
+                  </div>
+                  <div class="algo-tile">
+                    <div class="algo-name">DiCE</div>
+                    <div class="algo-desc">Counterfactual explanations</div>
+                  </div>
+                  <div class="algo-tile">
+                    <div class="algo-name">Anchors</div>
+                    <div class="algo-desc">
+                      Minimal sufficient rule extraction
+                    </div>
+                  </div>
+                  <div class="algo-tile">
+                    <div class="algo-name">Integrated Gradients</div>
+                    <div class="algo-desc">
+                      Gradient attribution for neural networks
+                    </div>
+                  </div>
+                </div>
+                <p class="idle-note">
+                  Submit a model and input features to run the full analysis.
+                </p>
+              </div>
+
+              <!-- PROCESSING -->
+              <div
+                id="stateProcessing"
+                style="display: none; text-align: center"
+              >
+                <div class="spinner"></div>
+                <p class="proc-title">Running XAI analysis&hellip;</p>
+                <p class="proc-sub">
+                  SHAP, LIME, DiCE, Anchors, and Integrated Gradients<br />
+                  are all being computed. This may take a minute.
+                </p>
+              </div>
+
+              <!-- SUCCESS -->
+              <div
+                id="stateSuccess"
+                style="display: none; text-align: center; width: 100%"
+              >
+                <div class="success-icon">✓</div>
+                <p class="success-title">Report Ready</p>
+                <p
+                  class="success-id"
+                  id="successId"
+                ></p>
+                <div class="dl-row">
+                  <a
+                    id="linkJson"
+                    href="#"
+                    target="_blank"
+                    class="dl-btn dl-btn-json"
+                  >
+                    <span class="dl-btn-icon">{ }</span>
+                    JSON Report
+                  </a>
+                  <a
+                    id="linkPdf"
+                    href="#"
+                    target="_blank"
+                    class="dl-btn dl-btn-pdf"
+                  >
+                    <span class="dl-btn-icon">📄</span>
+                    PDF Report
+                  </a>
+                </div>
+              </div>
+
+              <!-- ERROR -->
+              <div
+                id="stateError"
+                style="display: none; text-align: center"
+              >
+                <div class="error-icon">!</div>
+                <p class="error-title">Analysis Failed</p>
+                <p
+                  class="error-msg"
+                  id="errorMsg"
+                ></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // ── State machine ────────────────────────────────────────────────────────
+      const $dot = document.getElementById("statusDot");
+      const $title = document.getElementById("panelTitle");
+      const allStates = ["Idle", "Processing", "Success", "Error"];
+
+      function setState(name, data = {}) {
+        allStates.forEach((s) => {
+          const el = document.getElementById("state" + s);
+          el.style.display = s === name ? "" : "none";
+          if (s === name) el.classList.add("fade-up");
+        });
+
+        $dot.className = "status-dot";
+        if (name === "Processing") {
+          $dot.classList.add("pulsing");
+          $title.textContent = "Processing…";
+        } else if (name === "Success") {
+          $dot.classList.add("done");
+          $title.textContent = "Report Complete";
+          document.getElementById("successId").textContent =
+            data.reportId || "";
+          if (data.reports) {
+            document.getElementById("linkJson").href = data.reports.json;
+            document.getElementById("linkPdf").href = data.reports.pdf;
+          }
+        } else if (name === "Error") {
+          $dot.classList.add("err");
+          $title.textContent = "Error";
+          document.getElementById("errorMsg").textContent =
+            data.message || "An unknown error occurred.";
+        } else {
+          $title.textContent = "Analysis Pipeline";
+        }
+      }
+
+      // ── File input labels ────────────────────────────────────────────────────
+      function wireFile(inputId, labelId) {
+        document
+          .getElementById(inputId)
+          .addEventListener("change", function () {
+            const el = document.getElementById(labelId);
+            if (this.files[0]) {
+              el.textContent = "📎 " + this.files[0].name;
+              el.style.display = "block";
+            } else {
+              el.style.display = "none";
+            }
+          });
+      }
+      wireFile("modelFile", "modelName");
+      wireFile("bgFile", "bgName");
+
+      // ── Button helpers ───────────────────────────────────────────────────────
+      const $btn = () => document.getElementById("submitBtn");
+      function resetBtn() {
+        $btn().disabled = false;
+        $btn().textContent = "Generate Report →";
+      }
+
+      // ── Form submit ──────────────────────────────────────────────────────────
+      document
+        .getElementById("reportForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+
+          const csrfCookie = document.cookie
+            .split("; ")
+            .find((r) => r.startsWith("csrf_access_token="));
+          const csrfToken = csrfCookie
+            ? csrfCookie.split("=").slice(1).join("=")
+            : null;
+          if (!csrfToken) {
+            setState("Error", {
+              message:
+                "CSRF token missing. Please reload the page and try again.",
+            });
+            return;
+          }
+
+          const fd = new FormData();
+          fd.append("json", document.getElementById("jsonInput").value);
+          const mf = document.getElementById("modelFile").files[0];
+          const mu = document.getElementById("modelUrl").value.trim();
+          const bg = document.getElementById("bgFile").files[0];
+          if (mf) fd.append("model_file", mf);
+          if (mu) fd.append("model_url", mu);
+          if (bg) fd.append("bg_file", bg);
+
+          $btn().disabled = true;
+          $btn().textContent = "Submitting…";
+          setState("Processing");
+
+          try {
+            const res = await fetch('{{ url_for("generate_report") }}', {
+              method: "POST",
+              headers: { "X-CSRF-TOKEN": csrfToken },
+              body: fd,
+            });
+            const data = await res.json();
+
+            if (res.ok && data.status === "success") {
+              if (!data.reports) {
+                setState("Error", {
+                  message:
+                    "Analysis returned no results. Check server logs for details.",
+                });
+              } else {
+                setState("Success", {
+                  reportId: data.reportId,
+                  reports: data.reports,
+                });
+              }
+              resetBtn();
+            } else if (res.status === 202 && data.taskId) {
+              $btn().textContent = "Processing…";
+              pollStatus(data.taskId, data.reportId);
+            } else {
+              setState("Error", {
+                message: data.error || "Failed to generate report.",
+              });
+              resetBtn();
+            }
+          } catch {
+            setState("Error", { message: "Network error or server crash." });
+            resetBtn();
+          }
+        });
+
+      // ── Async polling ────────────────────────────────────────────────────────
+      function pollStatus(taskId, reportId) {
+        const interval = setInterval(async () => {
+          try {
+            const res = await fetch(`/api/v1/task-status/${taskId}`);
+            const data = await res.json();
+            if (data.status === "success") {
+              clearInterval(interval);
+              setState("Success", { reportId, reports: data.reports });
+              resetBtn();
+            } else if (data.status === "error") {
+              clearInterval(interval);
+              setState("Error", { message: data.error || "Task failed." });
+              resetBtn();
+            }
+          } catch {
+            clearInterval(interval);
+            setState("Error", {
+              message: "Lost connection while waiting for results.",
+            });
+            resetBtn();
+          }
+        }, 3000);
+      }
+    </script>
+  </body>
+</html>

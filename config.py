@@ -1,0 +1,37 @@
+# config.py
+import os
+from datetime import timedelta
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+class Config:
+    SECRET_KEY = os.getenv("SECRET_KEY", "local-dev-secret-xai-manager-2025-change-me")
+    # Separate JWT secret so rotating Flask session key doesn't invalidate tokens
+    # Must be at least 32 bytes for HS256 (RFC 7518 §3.2)
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "jwt-dev-secret-xai-manager-2025-change-me")
+
+    SQLALCHEMY_DATABASE_URI = os.getenv(
+        "DATABASE_URL", "postgresql://postgres:pass@localhost:5432/XAI"
+    )
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+    # 200 MB cap on uploaded model files
+    MAX_CONTENT_LENGTH = 200 * 1024 * 1024
+
+    # Token lifetime — extend as needed (default Flask-JWT-Extended: 15 min)
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=8)
+
+    # JWT stored in cookies with CSRF protection
+    JWT_TOKEN_LOCATION = ["cookies"]
+    JWT_COOKIE_CSRF_PROTECT = True
+    JWT_COOKIE_SECURE = False  # Set True in production behind HTTPS
+
+    # Celery: defaults to in-memory synchronous execution for local dev.
+    # Set CELERY_BROKER_URL=redis://... in the environment to enable real async workers.
+    CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "memory://")
+    CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "cache+memory://")
+    # Eager mode (synchronous) when no external broker is configured
+    CELERY_TASK_ALWAYS_EAGER = not bool(os.getenv("CELERY_BROKER_URL"))
+    CELERY_TASK_STORE_EAGER_RESULT = True

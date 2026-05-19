@@ -1,0 +1,54 @@
+version: "3.9"
+
+services:
+  postgres_db:
+    image: postgres:15
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: XAI
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./seed.sql:/docker-entrypoint-initdb.d/seed.sql
+
+  # --- NEW: Redis Message Broker ---
+  redis_cache:
+    image: redis:7-alpine
+    restart: always
+    ports:
+      - "6379:6379"
+
+  flask_app:
+    build: .
+    restart: always
+    depends_on:
+      - postgres_db
+      - redis_cache
+    ports:
+      - "5000:5000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://postgres:pass@postgres_db:5432/XAI
+      CELERY_BROKER_URL: redis://redis_cache:6379/0
+      CELERY_RESULT_BACKEND: redis://redis_cache:6379/0
+      FLASK_ENV: development
+
+  # --- NEW: Celery Background Worker ---
+  celery_worker:
+    build: .
+    restart: always
+    depends_on:
+      - postgres_db
+      - redis_cache
+      - flask_app
+    environment:
+      DATABASE_URL: postgresql+psycopg2://postgres:pass@postgres_db:5432/XAI
+      CELERY_BROKER_URL: redis://redis_cache:6379/0
+      CELERY_RESULT_BACKEND: redis://redis_cache:6379/0
+    # This overrides the default CMD in your Dockerfile
+    command: celery -A app.celery worker --loglevel=info
+
+volumes:
+  pgdata:
