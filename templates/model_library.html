@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Model Library — XAI Manager</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --primary: #4f46e5;
+        --primary-dark: #4338ca;
+        --primary-light: rgba(79, 70, 229, 0.08);
+        --purple: #7c3aed;
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --border: #e2e8f0;
+        --text: #0f172a;
+        --muted: #64748b;
+        --success: #10b981;
+        --success-bg: #d1fae5;
+        --danger: #ef4444;
+        --danger-bg: #fef2f2;
+        --radius-card: 14px;
+        --radius-input: 10px;
+        --shadow-sm:
+          0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+        --shadow-md:
+          0 4px 16px rgba(0, 0, 0, 0.07), 0 2px 4px rgba(0, 0, 0, 0.04);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: "Inter", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+      }
+
+      /* ── Navbar ──────────────────────────────────────────── */
+      .app-nav {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 0 1.5rem;
+        height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        position: sticky;
+        top: 0;
+        z-index: 200;
+        box-shadow: var(--shadow-sm);
+      }
+      .nav-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        text-decoration: none;
+      }
+      .nav-logo {
+        width: 34px;
+        height: 34px;
+        background: linear-gradient(135deg, var(--primary), var(--purple));
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.7rem;
+        font-weight: 800;
+        color: #fff;
+        letter-spacing: -0.03em;
+        flex-shrink: 0;
+      }
+      .nav-title {
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--text);
+        letter-spacing: -0.02em;
+      }
+      .nav-title span {
+        color: var(--primary);
+      }
+      .nav-right {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+      }
+      .nav-link-btn {
+        background: transparent;
+        border: 1.5px solid var(--border);
+        border-radius: 8px;
+        padding: 0.28rem 0.8rem;
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: var(--muted);
+        text-decoration: none;
+        transition:
+          border-color 0.15s,
+          color 0.15s;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      .nav-link-btn:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+      }
+      .user-chip {
+        background: var(--primary-light);
+        color: var(--primary);
+        border-radius: 100px;
+        padding: 0.28rem 0.8rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+      }
+      .btn-signout {
+        background: transparent;
+        border: 1.5px solid var(--border);
+        border-radius: 8px;
+        padding: 0.28rem 0.8rem;
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: var(--muted);
+        text-decoration: none;
+        transition:
+          border-color 0.15s,
+          color 0.15s;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      .btn-signout:hover {
+        border-color: var(--danger);
+        color: var(--danger);
+      }
+
+      /* ── Page ──────────────────────────────────────────────── */
+      .page {
+        max-width: 680px;
+        margin: 0 auto;
+        padding: 2.5rem 1.5rem 4rem;
+      }
+      .page-heading {
+        font-size: 1.45rem;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        margin-bottom: 0.3rem;
+      }
+      .page-sub {
+        font-size: 0.875rem;
+        color: var(--muted);
+        margin-bottom: 2rem;
+      }
+
+      /* ── Card ──────────────────────────────────────────────── */
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-sm);
+        padding: 2rem;
+      }
+
+      /* ── Form fields ─────────────────────────────────────── */
+      .field-label {
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #374151;
+        margin-bottom: 0.4rem;
+        letter-spacing: 0.01em;
+      }
+      .field-label .req {
+        color: var(--danger);
+        margin-left: 2px;
+      }
+      .field-input {
+        width: 100%;
+        border: 1.5px solid var(--border);
+        border-radius: var(--radius-input);
+        padding: 0.7rem 0.9rem;
+        font-size: 0.9rem;
+        font-family: inherit;
+        color: var(--text);
+        background: #fff;
+        transition:
+          border-color 0.18s,
+          box-shadow 0.18s;
+        outline: none;
+      }
+      .field-input::placeholder {
+        color: #94a3b8;
+      }
+      .field-input:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+      }
+      textarea.field-input {
+        resize: vertical;
+        min-height: 80px;
+      }
+
+      /* ── Drop zone ───────────────────────────────────────── */
+      .drop-zone {
+        border: 2px dashed var(--border);
+        border-radius: var(--radius-input);
+        padding: 2rem 1rem;
+        text-align: center;
+        cursor: pointer;
+        transition:
+          border-color 0.2s,
+          background 0.2s;
+        position: relative;
+      }
+      .drop-zone:hover,
+      .drop-zone.dragover {
+        border-color: var(--primary);
+        background: var(--primary-light);
+      }
+      .drop-zone input[type="file"] {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .drop-icon {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+        color: var(--muted);
+      }
+      .drop-text {
+        font-size: 0.875rem;
+        color: var(--muted);
+      }
+      .drop-text strong {
+        color: var(--primary);
+      }
+      .drop-hint {
+        font-size: 0.75rem;
+        color: #94a3b8;
+        margin-top: 0.25rem;
+      }
+      .drop-chosen {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--primary);
+        margin-top: 0.6rem;
+        display: none;
+      }
+
+      /* ── Submit button ───────────────────────────────────── */
+      .btn-upload {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        width: 100%;
+        padding: 0.85rem;
+        border: none;
+        border-radius: var(--radius-input);
+        background: linear-gradient(
+          135deg,
+          var(--primary) 0%,
+          var(--purple) 100%
+        );
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.93rem;
+        font-family: inherit;
+        cursor: pointer;
+        box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);
+        transition:
+          opacity 0.18s,
+          transform 0.15s,
+          box-shadow 0.18s;
+        letter-spacing: 0.01em;
+      }
+      .btn-upload:hover {
+        opacity: 0.92;
+        transform: translateY(-1px);
+        box-shadow: 0 6px 20px rgba(79, 70, 229, 0.45);
+      }
+      .btn-upload:active {
+        transform: translateY(0);
+      }
+      .btn-upload:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+      }
+
+      /* ── Feedback banners ────────────────────────────────── */
+      .feedback {
+        border-radius: 10px;
+        padding: 1rem 1.1rem;
+        font-size: 0.875rem;
+        display: none;
+        margin-top: 1.25rem;
+      }
+      .feedback.success {
+        background: var(--success-bg);
+        border-left: 3px solid var(--success);
+        color: #065f46;
+      }
+      .feedback.error {
+        background: var(--danger-bg);
+        border-left: 3px solid var(--danger);
+        color: #b91c1c;
+      }
+      .feedback.visible {
+        display: block;
+      }
+
+      .spinner {
+        width: 16px;
+        height: 16px;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        border-top-color: #fff;
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+        display: none;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Navbar -->
+    <nav class="app-nav">
+      <a
+        class="nav-brand"
+        href="{{ url_for('index') }}"
+      >
+        <div class="nav-logo">XAI</div>
+        <span class="nav-title">Manager<span>.</span></span>
+      </a>
+      <div class="nav-right">
+        <a
+          href="{{ url_for('index') }}"
+          class="nav-link-btn"
+          >← Analysis</a
+        >
+        <span class="user-chip">{{ current_user.username }}</span>
+        <a
+          href="{{ url_for('logout') }}"
+          class="btn-signout"
+          >Sign out</a
+        >
+      </div>
+    </nav>
+
+    <div class="page">
+      <h1 class="page-heading">Model Library</h1>
+      <p class="page-sub">
+        Upload a trained model (.pkl or .h5) to save it in the shared library
+        for reuse.
+      </p>
+
+      <div class="card">
+        <form id="uploadForm">
+          <!-- Model Name -->
+          <div style="margin-bottom: 1.25rem">
+            <label class="field-label"
+              >Model Name <span class="req">*</span></label
+            >
+            <input
+              id="modelName"
+              class="field-input"
+              type="text"
+              placeholder="e.g. XGBoost Food Quality v2"
+              required
+            />
+          </div>
+
+          <!-- Description -->
+          <div style="margin-bottom: 1.25rem">
+            <label class="field-label"
+              >Description
+              <span style="color: #94a3b8; font-weight: 400"
+                >(optional)</span
+              ></label
+            >
+            <textarea
+              id="modelDesc"
+              class="field-input"
+              placeholder="Briefly describe what this model predicts, its training dataset, or version notes."
+            ></textarea>
+          </div>
+
+          <!-- File drop zone -->
+          <div style="margin-bottom: 1.5rem">
+            <label class="field-label"
+              >Model File <span class="req">*</span></label
+            >
+            <div
+              class="drop-zone"
+              id="dropZone"
+            >
+              <input
+                type="file"
+                id="modelFile"
+                accept=".pkl,.h5"
+              />
+              <div class="drop-text">
+                <strong>Click to browse</strong> or drag &amp; drop
+              </div>
+              <div class="drop-hint">
+                Supported formats: .pkl · .h5 &nbsp;|&nbsp; Max 200 MB
+              </div>
+              <div
+                class="drop-chosen"
+                id="chosenFile"
+              ></div>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            class="btn-upload"
+            id="uploadBtn"
+          >
+            <div
+              class="spinner"
+              id="spinner"
+            ></div>
+            <span id="btnText">Upload Model</span>
+          </button>
+        </form>
+
+        <div
+          class="feedback"
+          id="feedback"
+        ></div>
+      </div>
+    </div>
+
+    <script>
+      const dropZone = document.getElementById("dropZone");
+      const fileInput = document.getElementById("modelFile");
+      const chosenLbl = document.getElementById("chosenFile");
+      const form = document.getElementById("uploadForm");
+      const feedback = document.getElementById("feedback");
+      const uploadBtn = document.getElementById("uploadBtn");
+      const spinner = document.getElementById("spinner");
+      const btnText = document.getElementById("btnText");
+
+      // Drag-over highlight
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("dragover");
+      });
+      dropZone.addEventListener("dragleave", () =>
+        dropZone.classList.remove("dragover"),
+      );
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragover");
+        if (e.dataTransfer.files.length) {
+          fileInput.files = e.dataTransfer.files;
+          showChosen(e.dataTransfer.files[0].name);
+        }
+      });
+
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files.length) showChosen(fileInput.files[0].name);
+      });
+
+      function showChosen(name) {
+        chosenLbl.textContent = "✓ " + name;
+        chosenLbl.style.display = "block";
+      }
+
+      function showFeedback(type, msg) {
+        feedback.className = "feedback visible " + type;
+        feedback.textContent = msg;
+      }
+
+      function setLoading(on) {
+        uploadBtn.disabled = on;
+        spinner.style.display = on ? "block" : "none";
+        btnText.textContent = on ? "Uploading…" : "Upload Model";
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        feedback.className = "feedback";
+
+        const name = document.getElementById("modelName").value.trim();
+        const desc = document.getElementById("modelDesc").value.trim();
+        const file = fileInput.files[0];
+
+        if (!name) return showFeedback("error", "Please enter a model name.");
+        if (!file) return showFeedback("error", "Please select a model file.");
+
+        const ext = file.name.split(".").pop().toLowerCase();
+        if (!["pkl", "h5"].includes(ext))
+          return showFeedback(
+            "error",
+            "Only .pkl and .h5 files are supported.",
+          );
+
+        const fd = new FormData();
+        fd.append("model_name", name);
+        fd.append("description", desc);
+        fd.append("model_file", file);
+
+        const csrfCookie = document.cookie.split("; ").find(r => r.startsWith("csrf_access_token="));
+        const csrfToken  = csrfCookie ? csrfCookie.split("=").slice(1).join("=") : null;
+        if (!csrfToken) return showFeedback("error", "CSRF token missing. Please reload the page and try again.");
+
+        setLoading(true);
+        try {
+          const res = await fetch("/api/v1/model-library/upload", {
+            method: "POST",
+            headers: { "X-CSRF-TOKEN": csrfToken },
+            body: fd,
+          });
+          const data = await res.json();
+          if (res.ok && data.status === "success") {
+            showFeedback(
+              "success",
+              `Model "${data.model_name}" saved successfully.`,
+            );
+            form.reset();
+            chosenLbl.style.display = "none";
+          } else {
+            showFeedback("error", data.error || "Upload failed.");
+          }
+        } catch {
+          showFeedback("error", "Network error — check the server connection.");
+        } finally {
+          setLoading(false);
+        }
+      });
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
+</html>

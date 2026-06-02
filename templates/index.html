@@ -629,6 +629,7 @@
         <span class="nav-title">Manager<span>.</span></span>
       </a>
       <div class="nav-right">
+        <a href="{{ url_for('model_library') }}" class="btn-signout" style="border-color: var(--border);">Model Library</a>
         <span class="user-chip">{{ current_user.username }}</span>
         <a
           href="{{ url_for('logout') }}"

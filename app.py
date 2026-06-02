@@ -1,5 +1,6 @@
 # app.py
 import os
+import re
 import json
 import uuid
 import socket
@@ -57,6 +58,10 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 UPLOAD_FOLDER = Path("uploads")
 UPLOAD_FOLDER.mkdir(exist_ok=True)
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
+MODELS_FOLDER = Path("models")
+MODELS_FOLDER.mkdir(exist_ok=True)
+MODELS_META_FOLDER = MODELS_FOLDER / "meta"
+MODELS_META_FOLDER.mkdir(exist_ok=True)
 
 ALLOWED_MODEL_EXTENSIONS = {".pkl", ".h5"}
 
@@ -310,6 +315,57 @@ def serve_report(filename):
         return "File not found", 404
 
     return send_file(str(file_path), as_attachment=False)
+
+
+@app.route("/model-library")
+@login_required
+def model_library():
+    return render_template("model_library.html", current_user=current_user)
+
+
+@app.route("/api/v1/model-library/upload", methods=["POST"])
+@jwt_required()
+def upload_model_to_library():
+    if get_jwt_identity() != str(current_user.id):
+        return jsonify({"error": "Token mismatch"}), 403
+
+    model_name = request.form.get("model_name", "").strip()
+    if not model_name:
+        return jsonify({"error": "Model name is required"}), 400
+
+    description = request.form.get("description", "").strip()
+    model_file = request.files.get("model_file")
+
+    if not model_file or model_file.filename == "":
+        return jsonify({"error": "A model file is required"}), 400
+
+    ext = os.path.splitext(secure_filename(model_file.filename))[1].lower()
+    if ext not in ALLOWED_MODEL_EXTENSIONS:
+        return jsonify({"error": "Model file must be .pkl or .h5"}), 400
+
+    # Build filename from user-supplied name; sanitise to safe ASCII slug
+    slug = re.sub(r"[^\w\s-]", "", model_name.lower())
+    slug = re.sub(r"[\s-]+", "_", slug).strip("_") or uuid.uuid4().hex[:8]
+    filename = f"{slug}{ext}"
+    # Avoid overwriting an existing model with the same slug
+    if (MODELS_FOLDER / filename).exists():
+        filename = f"{slug}_{uuid.uuid4().hex[:6]}{ext}"
+
+    model_file.save(MODELS_FOLDER / filename)
+
+    meta = {
+        "name": model_name,
+        "description": description,
+        "filename": filename,
+        "uploaded_by": current_user.username,
+        "uploaded_at": datetime.now().isoformat(),
+    }
+    meta_filename = filename.rsplit(".", 1)[0] + ".meta.json"
+    with open(MODELS_META_FOLDER / meta_filename, "w") as f:
+        json.dump(meta, f, indent=2)
+
+    logger.info("Model '%s' saved as %s by user %s", model_name, filename, current_user.username)
+    return jsonify({"status": "success", "model_name": model_name, "filename": filename}), 200
 
 
 @app.route("/health")
