@@ -2,13 +2,21 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from pathlib import Path
 import matplotlib
+
 matplotlib.use("Agg")
 
 
 class PDFReport(FPDF):
     def header(self):
         self.set_font("Helvetica", "B", 16)
-        self.cell(0, 10, "XAI Risk Assessment Report", new_x=XPos.LMARGIN, new_y=YPos.NEXT, align="C")
+        self.cell(
+            0,
+            10,
+            "XAI Risk Assessment Report",
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
+            align="C",
+        )
         self.ln(5)
 
     def footer(self):
@@ -38,18 +46,14 @@ def generate_pdf_report(report_data: dict, filepath: Path):
     prediction = report_data.get("prediction", "N/A")
 
     pdf.set_font("Helvetica", "", 10)
-    pdf.multi_cell(
-        0,
-        6,
-        f"Target Prediction Output: {prediction}\n"
-        f"Total Risk Score: {rs.get('totalRiskScore', 'N/A')}\n"
-        f"Risk Classification: {rs.get('riskClassification', 'UNKNOWN')}\n",
-    )
-    pdf.ln(5)
+    pdf.multi_cell(0, 6, f"Target Prediction Output: {prediction}\n")
+    pdf.ln(3)
 
     # --- 2. XAI Rationale ---
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 10, "Explainable AI (XAI) Rationale", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(
+        0, 10, "Explainable AI (XAI) Rationale", new_x=XPos.LMARGIN, new_y=YPos.NEXT
+    )
 
     xai_data = report_data.get("xai_rationale", {})
     raw_narrative = xai_data.get("narrative", "No explanation available.")
@@ -71,7 +75,13 @@ def generate_pdf_report(report_data: dict, filepath: Path):
 
         pdf.add_page()
         pdf.set_font("Helvetica", "B", 12)
-        pdf.cell(0, 10, f"{algo_name.upper()} Visual Explanation", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.cell(
+            0,
+            10,
+            f"{algo_name.upper()} Visual Explanation",
+            new_x=XPos.LMARGIN,
+            new_y=YPos.NEXT,
+        )
         pdf.ln(5)
 
         # Scale image to fit page width; fpdf2 auto-calculates height proportionally.

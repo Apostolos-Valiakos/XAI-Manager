@@ -7,8 +7,10 @@ from pathlib import Path
 from datetime import datetime
 
 import matplotlib
+
 matplotlib.use("Agg")
 import warnings
+
 warnings.filterwarnings("ignore", message="X does not have valid feature names")
 
 # Local imports
@@ -35,6 +37,7 @@ def run_agnostic_xai_task(
         ext = Path(model_path).suffix.lower()
         if ext == ".h5":
             from tensorflow.keras.models import load_model
+
             model = load_model(model_path)
             is_nn = is_classifier = True
         else:
@@ -47,22 +50,26 @@ def run_agnostic_xai_task(
 
         # --- STEP 3: Run Prediction ---
         if is_nn:
-            pred_val = int(np.argmax(model.predict(prediction_data, verbose=0), axis=1)[0])
+            pred_val = int(
+                np.argmax(model.predict(prediction_data, verbose=0), axis=1)[0]
+            )
         else:
             pred_val = int(model.predict(prediction_data)[0])
 
         # --- STEP 4: Run All XAI Algorithms ---
-        # pred_val is passed at construction so the base interface stays uniform
         explainers = [
             ShapExplainer(model, data_context, is_classifier, is_nn, pred_val),
             LimeExplainer(model, data_context, is_classifier, is_nn, pred_val),
             DiceExplainer(model, data_context, is_classifier, is_nn, pred_val),
             AnchorsExplainer(model, data_context, is_classifier, is_nn, pred_val),
-            IntegratedGradientsExplainer(model, data_context, is_classifier, is_nn, pred_val),
+            IntegratedGradientsExplainer(
+                model, data_context, is_classifier, is_nn, pred_val
+            ),
         ]
 
         xai_narrative = ""
         plots = {}
+        weights_dict = {}
 
         for explainer in explainers:
             try:
@@ -70,39 +77,62 @@ def run_agnostic_xai_task(
                 if res.get("narrative"):
                     xai_narrative += f"{res['narrative']}\n"
                 plots.update(res.get("plots", {}))
-            except Exception as e:
-                xai_narrative += f"\n[Error in {explainer.__class__.__name__}: {str(e)}]"
 
-        # --- STEP 5: Risk Scoring (optional fields — defaults to 0 if not supplied) ---
+                if "weights" in res:
+                    cls_name = explainer.__class__.__name__.lower()
+                    if "shap" in cls_name:
+                        weights_dict["shap"] = res["weights"]
+                    elif "lime" in cls_name:
+                        weights_dict["lime"] = res["weights"]
+
+            except Exception as e:
+                xai_narrative += (
+                    f"\n[Error in {explainer.__class__.__name__}: {str(e)}]"
+                )
+
+        # --- STEP 5: Risk Scoring ---
         impact = features.get("impactValue", 0)
         likelihood = features.get("likelihoodValue", 0)
         total_risk, risk_class = calculate_risk_and_class(impact, likelihood)
 
-        # Store plot filenames only (no absolute OS paths) so reports are portable
-        relative_plots = {k: Path(v).name for k, v in plots.items()}
-
-        report_data = {
-            "reportId": report_id,
-            "prediction": float(pred_val),
-            "xai_rationale": {"narrative": xai_narrative.strip()},
-            "plots": relative_plots,
-            "risk_summary": {
-                "totalRiskScore": total_risk,
-                "riskClassification": risk_class,
-            },
-        }
-
+        # File naming setups
         json_filename = f"{report_id}.json"
         pdf_filename = f"{report_id}.pdf"
+
         json_path = output_dir / json_filename
         pdf_path = output_dir / pdf_filename
 
-        with open(json_path, "w") as f:
-            json.dump(report_data, f, indent=2)
+        # --- STEP 6: Separate Path Logic for PDF vs JSON ---
 
-        generate_pdf_report(report_data, pdf_path)
+        # Plain filenames for the PDF generation engine (so it finds them in output_dir)
+        pdf_plots = {k: Path(v).name for k, v in plots.items()}
 
-        # --- STEP 6: Persist to Database ---
+        # Prepend 'reports/' folder directory strictly for the JSON client output
+        json_plots = {k: f"reports/{Path(v).name}" for k, v in plots.items()}
+
+        # Generate automated PDF summary attachment using clean filenames
+        pdf_report_data = {
+            "reportId": report_id,
+            "prediction": float(pred_val),
+            "xai_rationale": {"narrative": xai_narrative.strip()},
+            "plots": pdf_plots,
+        }
+        generate_pdf_report(pdf_report_data, pdf_path)
+
+        # Build custom JSON payload (without risk_summary, with weights, with reports/ paths)
+        json_report_data = {
+            "reportId": report_id,
+            "prediction": float(pred_val),
+            "xai_rationale": {"narrative": xai_narrative.strip()},
+            "plots": json_plots,
+            "weights": weights_dict,
+        }
+
+        # Save out clean JSON block
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(json_report_data, f, indent=2, ensure_ascii=False)
+
+        # --- STEP 7: Persist to Database ---
         try:
             db_report = Report(
                 id=report_id,
