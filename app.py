@@ -11,7 +11,6 @@ from datetime import datetime
 from pathlib import Path
 from werkzeug.utils import secure_filename
 from flask import (
-    Flask,
     request,
     jsonify,
     send_file,
@@ -21,6 +20,7 @@ from flask import (
     flash,
     make_response,
 )
+from flask_openapi3 import OpenAPI, Info
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_login import (
@@ -33,7 +33,7 @@ from flask_login import (
 from flask_jwt_extended import (
     JWTManager,
     create_access_token,
-    jwt_required,
+    verify_jwt_in_request,
     get_jwt_identity,
     set_access_cookies,
     unset_jwt_cookies,
@@ -45,12 +45,42 @@ import requests
 from config import Config
 from models import db, User, Report
 from analysis.xai import run_agnostic_xai_task
+from swagger_schemas import (
+    tag_reports,
+    tag_models,
+    tag_system,
+    GenerateReportForm,
+    ModelUploadForm,
+    TaskIdPath,
+    ReportFilePath,
+    GenerateReportResponse,
+    TaskStatusResponse,
+    ModelUploadResponse,
+    ErrorResponse,
+    HealthResponse,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
 
 # === App & Extension Setup ===
-app = Flask(__name__)
+_info = Info(
+    title="XAI Manager API",
+    version="1.0.0",
+    description=(
+        "REST API for model-agnostic Explainable AI report generation. "
+        "Supports SHAP, LIME, DiCE, Anchors, and Integrated Gradients. "
+        "All `/api/v1/` endpoints require a valid JWT stored in the `access_token_cookie` cookie. "
+        "Log in via `POST /login` (browser form) to obtain the cookie, then use the Swagger UI to test."
+    ),
+)
+
+app = OpenAPI(
+    __name__,
+    info=_info,
+    doc_prefix="/api/docs",
+    swagger_url="/",
+)
 app.config.from_object(Config)
 
 OUTPUT_DIR = Path("reports")
@@ -104,11 +134,9 @@ def xai_task(model_path, features, output_dir_str, report_id, bg_path, user_id):
 
 # === Helpers ===
 
+
 def _is_safe_url(url: str):
-    """
-    Returns (True, None) or (False, reason).
-    Rejects private/loopback addresses to prevent SSRF attacks.
-    """
+    """Returns (True, None) or (False, reason). Rejects private/loopback addresses."""
     try:
         parsed = urlparse(url)
     except Exception:
@@ -124,7 +152,12 @@ def _is_safe_url(url: str):
     try:
         ip_str = socket.gethostbyname(hostname)
         addr = ipaddress.ip_address(ip_str)
-        if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved:
+        if (
+            addr.is_private
+            or addr.is_loopback
+            or addr.is_link_local
+            or addr.is_reserved
+        ):
             return False, "URL resolves to a restricted internal address"
     except socket.gaierror:
         return False, f"Could not resolve hostname: {hostname}"
@@ -132,7 +165,18 @@ def _is_safe_url(url: str):
     return True, None
 
 
-# === Routes ===
+# === Protect API docs (login_required) ===
+
+
+@app.before_request
+def _protect_api_docs():
+    if request.path.startswith("/api/docs"):
+        if not current_user.is_authenticated:
+            return redirect(url_for("login"))
+
+
+# === UI Routes (HTML, no OpenAPI schema needed) ===
+
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -165,13 +209,17 @@ def index():
     example_json = json.dumps(
         {
             "features": {
-                "age": 35,
-                "income": 52000,
-                "credit_score": 720,
-                "loan_amount": 15000,
-                "employment_years": 8,
-                "impactValue": 7.0,
-                "likelihoodValue": 6.0,
+                "Day_0": 0,
+                "Day_1": 0,
+                "Day_2": 0,
+                "Day_3": 0,
+                "Day_4": 0,
+                "Day_7": 1,
+                "Σκληρότητα": 218.9533333,
+                "Weight Loss": 37.57,
+                "L*": 87.15,
+                "a*": 0.32,
+                "b*": 29.44,
             }
         },
         indent=2,
@@ -181,9 +229,55 @@ def index():
     )
 
 
-@app.route("/api/v1/generate-report", methods=["POST"])
-@jwt_required()
-def generate_report():
+@app.route("/model-library")
+@login_required
+def model_library():
+    return render_template("model_library.html", current_user=current_user)
+
+
+# Serve report files — uses Flask path converter, kept as @app.route
+@app.route("/reports/<path:filename>")
+@login_required
+def serve_report(filename):
+    safe_name = secure_filename(filename)
+    if not safe_name:
+        return "Invalid filename", 400
+
+    file_path = (OUTPUT_DIR / safe_name).resolve()
+    output_root = OUTPUT_DIR.resolve()
+
+    if not file_path.is_relative_to(output_root):
+        return "Access denied", 403
+
+    if not file_path.exists():
+        return "File not found", 404
+
+    return send_file(str(file_path), as_attachment=False)
+
+
+# === API Routes (OpenAPI-documented) ===
+
+
+@app.post(
+    "/api/v1/generate-report",
+    tags=[tag_reports],
+    responses={
+        "200": GenerateReportResponse,
+        "202": GenerateReportResponse,
+        "400": ErrorResponse,
+        "403": ErrorResponse,
+        "500": ErrorResponse,
+    },
+    summary="Generate an XAI report",
+    description=(
+        "Runs SHAP, LIME, DiCE, Anchors, and Integrated Gradients on the supplied model "
+        "and feature values. Returns download links for the JSON and PDF reports. "
+        "When Celery is configured (Redis broker), the task is queued and a `taskId` is "
+        "returned for polling via `GET /api/v1/task-status/{task_id}`."
+    ),
+)
+def generate_report(form: GenerateReportForm):
+    verify_jwt_in_request()
     if get_jwt_identity() != str(current_user.id):
         return jsonify({"error": "Token mismatch"}), 403
 
@@ -204,7 +298,9 @@ def generate_report():
     model_file = request.files.get("model_file")
     bg_file = request.files.get("bg_file")
 
-    report_id = f"XAIR-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+    report_id = (
+        f"XAIR-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+    )
     model_path = None
     bg_path = None
 
@@ -217,10 +313,12 @@ def generate_report():
 
             ext = os.path.splitext(urlparse(model_url).path)[1].lower() or ".pkl"
             if ext not in ALLOWED_MODEL_EXTENSIONS:
-                return jsonify({"error": "Model URL must point to a .pkl or .h5 file"}), 400
+                return (
+                    jsonify({"error": "Model URL must point to a .pkl or .h5 file"}),
+                    400,
+                )
 
             model_path = UPLOAD_FOLDER / f"{uuid.uuid4().hex}_download{ext}"
-            # timeout=(connect_sec, read_sec) — allows large model downloads
             with requests.get(model_url, stream=True, timeout=(10, 120)) as r:
                 r.raise_for_status()
                 with open(model_path, "wb") as f:
@@ -243,8 +341,6 @@ def generate_report():
             bg_file.save(bg_path)
 
         # --- Dispatch XAI Task ---
-        # Synchronous path (no Redis broker): call directly so exceptions and
-        # return values are never swallowed by Celery's eager-mode memory backend.
         if app.config.get("CELERY_TASK_ALWAYS_EAGER"):
             result = run_agnostic_xai_task(
                 str(model_path),
@@ -254,13 +350,13 @@ def generate_report():
                 str(bg_path) if bg_path else None,
                 current_user.id,
             )
-            return jsonify({
-                "status": "success",
-                "reportId": report_id,
-                "reports": result,
-            }), 200
+            return (
+                jsonify(
+                    {"status": "success", "reportId": report_id, "reports": result}
+                ),
+                200,
+            )
 
-        # Async path (Redis broker): enqueue and let frontend poll.
         task = xai_task.delay(
             str(model_path),
             features,
@@ -269,15 +365,13 @@ def generate_report():
             str(bg_path) if bg_path else None,
             current_user.id,
         )
-        return jsonify({
-            "status": "processing",
-            "reportId": report_id,
-            "taskId": task.id,
-        }), 202
+        return (
+            jsonify({"status": "processing", "reportId": report_id, "taskId": task.id}),
+            202,
+        )
 
     except Exception as e:
         logger.exception("Report generation failed for %s", report_id)
-        # Guard: clean up only if xai.py's finally block hasn't already done so
         if model_path and Path(model_path).exists():
             Path(model_path).unlink(missing_ok=True)
         if bg_path and Path(bg_path).exists():
@@ -285,10 +379,19 @@ def generate_report():
         return jsonify({"error": str(e)}), 500
 
 
-@app.route("/api/v1/task-status/<task_id>")
-@jwt_required()
-def task_status(task_id):
-    task = xai_task.AsyncResult(task_id)
+@app.get(
+    "/api/v1/task-status/<task_id>",
+    tags=[tag_reports],
+    responses={
+        "200": TaskStatusResponse,
+        "500": ErrorResponse,
+    },
+    summary="Poll async task status",
+    description="Returns the current state of a Celery XAI task. Poll until status is 'success' or 'error'.",
+)
+def task_status(path: TaskIdPath):
+    verify_jwt_in_request()
+    task = xai_task.AsyncResult(path.task_id)
     if task.state == "SUCCESS":
         return jsonify({"status": "success", "reports": task.result})
     elif task.state == "FAILURE":
@@ -297,35 +400,22 @@ def task_status(task_id):
         return jsonify({"status": "processing"})
 
 
-@app.route("/reports/<path:filename>")
-@jwt_required()
-def serve_report(filename):
-    safe_name = secure_filename(filename)
-    if not safe_name:
-        return "Invalid filename", 400
-
-    file_path = (OUTPUT_DIR / safe_name).resolve()
-    output_root = OUTPUT_DIR.resolve()
-
-    # Canonicalization: reject any path that escapes the reports directory
-    if not file_path.is_relative_to(output_root):
-        return "Access denied", 403
-
-    if not file_path.exists():
-        return "File not found", 404
-
-    return send_file(str(file_path), as_attachment=False)
-
-
-@app.route("/model-library")
-@login_required
-def model_library():
-    return render_template("model_library.html", current_user=current_user)
-
-
-@app.route("/api/v1/model-library/upload", methods=["POST"])
-@jwt_required()
-def upload_model_to_library():
+@app.post(
+    "/api/v1/model-library/upload",
+    tags=[tag_models],
+    responses={
+        "200": ModelUploadResponse,
+        "400": ErrorResponse,
+        "403": ErrorResponse,
+    },
+    summary="Upload a model to the library",
+    description=(
+        "Saves a trained model (.pkl or .h5) to the `models/` directory under a filename "
+        "derived from the user-supplied name. A JSON sidecar with metadata is written to `models/meta/`."
+    ),
+)
+def upload_model_to_library(form: ModelUploadForm):
+    verify_jwt_in_request()
     if get_jwt_identity() != str(current_user.id):
         return jsonify({"error": "Token mismatch"}), 403
 
@@ -343,11 +433,9 @@ def upload_model_to_library():
     if ext not in ALLOWED_MODEL_EXTENSIONS:
         return jsonify({"error": "Model file must be .pkl or .h5"}), 400
 
-    # Build filename from user-supplied name; sanitise to safe ASCII slug
     slug = re.sub(r"[^\w\s-]", "", model_name.lower())
     slug = re.sub(r"[\s-]+", "_", slug).strip("_") or uuid.uuid4().hex[:8]
     filename = f"{slug}{ext}"
-    # Avoid overwriting an existing model with the same slug
     if (MODELS_FOLDER / filename).exists():
         filename = f"{slug}_{uuid.uuid4().hex[:6]}{ext}"
 
@@ -364,11 +452,22 @@ def upload_model_to_library():
     with open(MODELS_META_FOLDER / meta_filename, "w") as f:
         json.dump(meta, f, indent=2)
 
-    logger.info("Model '%s' saved as %s by user %s", model_name, filename, current_user.username)
-    return jsonify({"status": "success", "model_name": model_name, "filename": filename}), 200
+    logger.info(
+        "Model '%s' saved as %s by user %s", model_name, filename, current_user.username
+    )
+    return (
+        jsonify({"status": "success", "model_name": model_name, "filename": filename}),
+        200,
+    )
 
 
-@app.route("/health")
+@app.get(
+    "/health",
+    tags=[tag_system],
+    responses={"200": HealthResponse},
+    summary="Health check",
+    description="Returns 200 OK when the server is running. No authentication required.",
+)
 def health():
     return jsonify({"status": "ok"}), 200
 

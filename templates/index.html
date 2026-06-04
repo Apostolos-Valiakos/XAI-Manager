@@ -629,7 +629,12 @@
         <span class="nav-title">Manager<span>.</span></span>
       </a>
       <div class="nav-right">
-        <a href="{{ url_for('model_library') }}" class="btn-signout" style="border-color: var(--border);">Model Library</a>
+        <a
+          href="{{ url_for('model_library') }}"
+          class="btn-signout"
+          style="border-color: var(--border)"
+          >Model Library</a
+        >
         <span class="user-chip">{{ current_user.username }}</span>
         <a
           href="{{ url_for('logout') }}"
@@ -929,7 +934,7 @@
           .addEventListener("change", function () {
             const el = document.getElementById(labelId);
             if (this.files[0]) {
-              el.textContent = "📎 " + this.files[0].name;
+              el.textContent = this.files[0].name;
               el.style.display = "block";
             } else {
               el.style.display = "none";
