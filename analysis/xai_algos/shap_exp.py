@@ -200,18 +200,34 @@ class ShapExplainer(BaseExplainer):
             narrative += f"- {f} (Impact: {sign}{imp:.4f})\n"
 
         plot_path = output_dir / f"{report_id}_shap.png"
-        plt.figure()
-        shap.waterfall_plot(
-            shap.Explanation(
-                values=vals,
-                base_values=base_val,
-                data=input_values[0],
-                feature_names=self.feature_names,
-            ),
-            show=False,
+        sorted_impacts = sorted(feature_impacts, key=lambda x: abs(x[1]), reverse=True)[:15]
+        feat_labels = [f for f, _ in sorted_impacts]
+        impact_vals = [v for _, v in sorted_impacts]
+        colors = ["#e74c3c" if v >= 0 else "#3498db" for v in impact_vals]
+
+        fig, ax = plt.subplots(figsize=(9, max(4, len(sorted_impacts) * 0.45 + 1.5)))
+        ax.barh(range(len(sorted_impacts)), impact_vals, color=colors,
+                edgecolor="white", height=0.65)
+        ax.set_yticks(range(len(sorted_impacts)))
+        ax.set_yticklabels(feat_labels, fontsize=9)
+        ax.invert_yaxis()
+        ax.axvline(0, color="black", linewidth=0.8)
+        x_range = max(abs(v) for v in impact_vals) if impact_vals else 1
+        offset = x_range * 0.02
+        for i, val in enumerate(impact_vals):
+            label = f"+{val:.4f}" if val >= 0 else f"{val:.4f}"
+            ha = "left" if val >= 0 else "right"
+            ax.text(val + (offset if val >= 0 else -offset), i,
+                    label, va="center", ha=ha, fontsize=8)
+        ax.set_xlabel("SHAP value (contribution to model output)", fontsize=9)
+        ax.set_title(
+            f"SHAP Feature Contributions  |  baseline: {base_val:.4f}",
+            fontsize=10, pad=10,
         )
-        plt.savefig(plot_path, bbox_inches="tight")
-        plt.close()
+        ax.margins(x=0.18)
+        fig.tight_layout()
+        fig.savefig(plot_path, bbox_inches="tight", dpi=120)
+        plt.close(fig)
 
         raw_weights = {f: float(imp) for f, imp in feature_impacts}
 
