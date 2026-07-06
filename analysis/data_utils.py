@@ -4,6 +4,19 @@ import numpy as np
 from sklearn.preprocessing import LabelEncoder
 
 
+def _clean_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    """Replace inf/-inf with NaN then fill with column median (numeric) or mode (categorical)."""
+    numeric_cols = df.select_dtypes(include=[np.number]).columns
+    df[numeric_cols] = df[numeric_cols].replace([np.inf, -np.inf], np.nan)
+    for col in numeric_cols:
+        if df[col].isna().any():
+            fill = df[col].median()
+            if np.isnan(fill):
+                fill = 0.0
+            df[col] = df[col].fillna(fill)
+    return df
+
+
 def _coerce_value(val):
     """Convert string-ified numbers to float; leave true categoricals as-is.
 
@@ -34,7 +47,7 @@ def load_and_encode_data(input_features: dict, bg_path: str = None):
     background data (DiCE) can skip themselves.
     """
     coerced = {k: _coerce_value(v) for k, v in input_features.items()}
-    input_df = pd.DataFrame([coerced])
+    input_df = _clean_dataframe(pd.DataFrame([coerced]))
     feature_names = list(coerced.keys())
     cat_features = [col for col in feature_names if isinstance(coerced[col], str)]
 
@@ -52,6 +65,7 @@ def load_and_encode_data(input_features: dict, bg_path: str = None):
         bg_df = bg_df[available_cols]
         if len(bg_df) > 500:
             bg_df = bg_df.sample(n=500, random_state=42)
+        bg_df = _clean_dataframe(bg_df)
     else:
         bg_df = pd.concat([input_df] * 100, ignore_index=True)
         for col in feature_names:
