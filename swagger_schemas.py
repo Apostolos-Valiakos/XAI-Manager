@@ -59,9 +59,20 @@ class ModelUploadForm(BaseModel):
         "",
         description="Optional notes about the model version, training dataset, or intended use case.",
     )
-    model_file: bytes = Field(
+    # Optional[bytes] so Pydantic doesn't reject the raw FileStorage object at
+    # validation time. The actual file is read from request.files in the handler.
+    model_file: Optional[bytes] = Field(
+        None,
+        description="Trained model binary (.pkl or .h5).",
+    )
+
+class BaselineSaveBody(BaseModel):
+    samples: dict = Field(
         ...,
-        description="Trained model binary (.pkl or .h5), max 200 MB.",
+        description=(
+            'One representative feature dict per class, keyed by class label string. '
+            'Example: {"0": {"Dst Port": 80, "Protocol": 6, ...}, "1": {...}}'
+        ),
     )
 
 # ── Response models ──────────────────────────────────────────────────────────

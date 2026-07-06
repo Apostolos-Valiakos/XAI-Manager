@@ -17,8 +17,8 @@ class Config:
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-    # 200 MB cap on uploaded model files
-    MAX_CONTENT_LENGTH = 200 * 1024 * 1024
+    # Upload size cap — override with MAX_UPLOAD_MB env var (default 500 MB)
+    MAX_CONTENT_LENGTH = int(os.getenv("MAX_UPLOAD_MB", 500)) * 1024 * 1024
 
     # Token lifetime — extend as needed (default Flask-JWT-Extended: 15 min)
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=8)
