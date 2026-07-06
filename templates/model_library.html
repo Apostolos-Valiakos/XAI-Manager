@@ -326,6 +326,250 @@
         display: block;
       }
 
+      /* ── Inspection panel ────────────────────────────────── */
+      .inspection-panel {
+        display: none;
+        margin-top: 1.5rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        overflow: hidden;
+      }
+      .inspection-panel.visible {
+        display: block;
+      }
+      .insp-header {
+        background: var(--primary-light);
+        padding: 0.75rem 1.1rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: var(--primary);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+      .insp-body {
+        padding: 1rem 1.1rem;
+      }
+      .insp-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        padding: 0.3rem 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.85rem;
+      }
+      .insp-row:last-child {
+        border-bottom: none;
+      }
+      .insp-key {
+        color: var(--muted);
+        font-weight: 500;
+      }
+      .insp-val {
+        font-weight: 600;
+        color: var(--text);
+        text-align: right;
+        max-width: 60%;
+        word-break: break-word;
+      }
+      .chip-warn {
+        background: #fef9c3;
+        color: #854d0e;
+        border-radius: 100px;
+        padding: 0.1rem 0.55rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+      }
+      .chip-ok {
+        background: var(--success-bg);
+        color: #065f46;
+        border-radius: 100px;
+        padding: 0.1rem 0.55rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+      }
+      .imp-bar-wrap {
+        margin-top: 0.75rem;
+      }
+      .imp-label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--muted);
+        margin-bottom: 0.5rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .imp-row {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.35rem;
+        font-size: 0.78rem;
+      }
+      .imp-name {
+        width: 160px;
+        flex-shrink: 0;
+        color: var(--text);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .imp-track {
+        flex: 1;
+        background: #f1f5f9;
+        border-radius: 4px;
+        height: 8px;
+        overflow: hidden;
+      }
+      .imp-fill {
+        height: 100%;
+        border-radius: 4px;
+        background: linear-gradient(90deg, var(--primary), var(--purple));
+      }
+      .imp-pct {
+        width: 42px;
+        text-align: right;
+        color: var(--muted);
+        font-size: 0.72rem;
+      }
+      .feat-list {
+        max-height: 180px;
+        overflow-y: auto;
+        font-size: 0.78rem;
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.5rem 0.75rem;
+        margin-top: 0.5rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+      }
+      .feat-chip {
+        background: #e0e7ff;
+        color: #3730a3;
+        border-radius: 100px;
+        padding: 0.15rem 0.6rem;
+        font-size: 0.72rem;
+        font-weight: 500;
+      }
+
+      /* ── Baseline panel ──────────────────────────────────── */
+      .baseline-panel {
+        display: none;
+        margin-top: 1.5rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        overflow: hidden;
+      }
+      .baseline-panel.visible {
+        display: block;
+      }
+      .baseline-header {
+        background: #f0fdf4;
+        padding: 0.75rem 1.1rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #15803d;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+      .baseline-body {
+        padding: 1rem 1.1rem;
+      }
+      .baseline-class-card {
+        margin-bottom: 1rem;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .baseline-class-header {
+        background: var(--primary-light);
+        padding: 0.5rem 0.85rem;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--primary);
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        user-select: none;
+      }
+      .baseline-class-body {
+        padding: 0.6rem 0.85rem;
+      }
+      .baseline-class-body textarea {
+        width: 100%;
+        min-height: 110px;
+        font-size: 0.75rem;
+        font-family: "Courier New", monospace;
+        border: 1.5px solid var(--border);
+        border-radius: 6px;
+        padding: 0.5rem;
+        resize: vertical;
+        color: var(--text);
+        background: #f8fafc;
+        outline: none;
+      }
+      .baseline-class-body textarea:focus {
+        border-color: var(--primary);
+      }
+      .btn-save-baseline {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        width: 100%;
+        padding: 0.7rem;
+        border: none;
+        border-radius: var(--radius-input);
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.88rem;
+        font-family: inherit;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+        transition:
+          opacity 0.18s,
+          transform 0.15s;
+        margin-top: 0.5rem;
+      }
+      .btn-save-baseline:hover {
+        opacity: 0.9;
+        transform: translateY(-1px);
+      }
+      .btn-save-baseline:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .baseline-feedback {
+        border-radius: 8px;
+        padding: 0.7rem 0.9rem;
+        font-size: 0.82rem;
+        display: none;
+        margin-top: 0.75rem;
+      }
+      .baseline-feedback.success {
+        background: #d1fae5;
+        border-left: 3px solid #10b981;
+        color: #065f46;
+      }
+      .baseline-feedback.error {
+        background: var(--danger-bg);
+        border-left: 3px solid var(--danger);
+        color: #b91c1c;
+      }
+      .baseline-feedback.visible {
+        display: block;
+      }
+
       .spinner {
         width: 16px;
         height: 16px;
@@ -349,7 +593,13 @@
         class="nav-brand"
         href="{{ url_for('index') }}"
       >
-        <div class="nav-logo">XAI</div>
+        <img
+          src="/assets/xai-mark.svg"
+          width="34"
+          height="34"
+          alt="XAI Manager"
+          style="display: block"
+        />
         <span class="nav-title">Manager<span>.</span></span>
       </a>
       <div class="nav-right">
@@ -449,6 +699,36 @@
           class="feedback"
           id="feedback"
         ></div>
+
+        <!-- Model inspection results -->
+        <div
+          class="inspection-panel"
+          id="inspPanel"
+        >
+          <div class="insp-header">&#128270; Model Inspection</div>
+          <div
+            class="insp-body"
+            id="inspBody"
+          ></div>
+        </div>
+
+        <!-- Baseline samples -->
+        <div
+          class="baseline-panel"
+          id="baselinePanel"
+        >
+          <div class="baseline-header">
+            &#127919; Baseline Samples
+            <span
+              style="font-weight: 400; text-transform: none; letter-spacing: 0"
+              >(optional)</span
+            >
+          </div>
+          <div
+            class="baseline-body"
+            id="baselineBody"
+          ></div>
+        </div>
       </div>
     </div>
 
@@ -499,6 +779,227 @@
         btnText.textContent = on ? "Uploading…" : "Upload Model";
       }
 
+      const inspPanel = document.getElementById("inspPanel");
+      const inspBody = document.getElementById("inspBody");
+
+      function row(key, valHtml) {
+        return `<div class="insp-row"><span class="insp-key">${key}</span><span class="insp-val">${valHtml}</span></div>`;
+      }
+
+      function renderInspection(insp) {
+        if (insp.error) {
+          inspBody.innerHTML = `<p style="color:var(--danger);font-size:.85rem">Inspection failed: ${insp.error}</p>`;
+          inspPanel.classList.add("visible");
+          return;
+        }
+
+        let html = "";
+
+        html += row("Model type", insp.model_type ?? "—");
+
+        if (insp.pipeline_steps)
+          html += row("Pipeline steps", insp.pipeline_steps.join(" → "));
+
+        const featCount = insp.n_features ?? "—";
+        const namesStored = insp.feature_names && insp.feature_names.length > 0;
+        const namesChip = namesStored
+          ? `<span class="chip-ok">names stored</span>`
+          : `<span class="chip-warn">names not stored</span>`;
+        html += row("Expected features", `${featCount} &nbsp;${namesChip}`);
+
+        if (insp.n_classes != null)
+          html += row(
+            "Classes",
+            `${insp.n_classes} (${(insp.classes ?? []).join(", ")})`,
+          );
+
+        if (insp.n_estimators != null)
+          html += row("Estimators (trees)", insp.n_estimators);
+
+        if (insp.zero_importance_count > 0)
+          html += row(
+            "Zero-importance features",
+            `<span class="chip-warn">${insp.zero_importance_count}</span>`,
+          );
+
+        inspBody.innerHTML = html;
+
+        // Feature names list
+        if (namesStored) {
+          const listDiv = document.createElement("div");
+          listDiv.innerHTML = `<div class="imp-label" style="margin-top:.9rem">All feature names (${insp.feature_names.length})</div>`;
+          const chips = document.createElement("div");
+          chips.className = "feat-list";
+          insp.feature_names.forEach((n) => {
+            const c = document.createElement("span");
+            c.className = "feat-chip";
+            c.textContent = n;
+            chips.appendChild(c);
+          });
+          listDiv.appendChild(chips);
+          inspBody.appendChild(listDiv);
+        }
+
+        // Top importances bar chart
+        if (insp.top_importances && insp.top_importances.length > 0) {
+          const maxImp = insp.top_importances[0].importance;
+          const wrap = document.createElement("div");
+          wrap.className = "imp-bar-wrap";
+          wrap.innerHTML = `<div class="imp-label">Top feature importances</div>`;
+          insp.top_importances.forEach((item) => {
+            const pct = maxImp > 0 ? (item.importance / maxImp) * 100 : 0;
+            const label = item.name ?? `Feature[${item.index}]`;
+            const r = document.createElement("div");
+            r.className = "imp-row";
+            r.innerHTML = `
+              <span class="imp-name" title="${label}">${label}</span>
+              <div class="imp-track"><div class="imp-fill" style="width:${pct.toFixed(1)}%"></div></div>
+              <span class="imp-pct">${(item.importance * 100).toFixed(1)}%</span>`;
+            wrap.appendChild(r);
+          });
+          inspBody.appendChild(wrap);
+        }
+
+        inspPanel.classList.add("visible");
+
+        // Render baseline section if classes are known
+        if (insp.classes && insp.classes.length > 0) {
+          renderBaseline(insp.classes, _uploadedFilename);
+        }
+      }
+
+      const baselinePanel = document.getElementById("baselinePanel");
+      const baselineBody = document.getElementById("baselineBody");
+      let _uploadedFilename = null;
+
+      function renderBaseline(classes, filename) {
+        baselineBody.innerHTML = "";
+
+        const intro = document.createElement("p");
+        intro.style.cssText =
+          "font-size:.82rem;color:var(--muted);margin-bottom:1rem";
+        intro.textContent =
+          "Provide one representative input sample per class. These become the reference " +
+          "point for anomaly detection at inference time.";
+        baselineBody.appendChild(intro);
+
+        const textareas = {};
+        classes.forEach((cls) => {
+          const card = document.createElement("div");
+          card.className = "baseline-class-card";
+
+          const hdr = document.createElement("div");
+          hdr.className = "baseline-class-header";
+          hdr.innerHTML = `<span>Class ${cls}</span><span id="chevron-${cls}">▼</span>`;
+          card.appendChild(hdr);
+
+          const body = document.createElement("div");
+          body.className = "baseline-class-body";
+          body.id = `cls-body-${cls}`;
+
+          const ta = document.createElement("textarea");
+          ta.placeholder =
+            '{\n  "Dst Port": 443,\n  "Protocol": 6,\n  "Flow Duration": 120000,\n  ...\n}';
+          ta.id = `baseline-cls-${cls}`;
+          body.appendChild(ta);
+          card.appendChild(body);
+          textareas[String(cls)] = ta;
+
+          // Toggle collapse
+          hdr.addEventListener("click", () => {
+            const open = body.style.display !== "none";
+            body.style.display = open ? "none" : "";
+            document.getElementById(`chevron-${cls}`).textContent = open
+              ? "▶"
+              : "▼";
+          });
+
+          baselineBody.appendChild(card);
+        });
+
+        const saveBtn = document.createElement("button");
+        saveBtn.className = "btn-save-baseline";
+        saveBtn.type = "button";
+        saveBtn.textContent = "Save Baseline";
+        baselineBody.appendChild(saveBtn);
+
+        const bFeedback = document.createElement("div");
+        bFeedback.className = "baseline-feedback";
+        baselineBody.appendChild(bFeedback);
+
+        saveBtn.addEventListener("click", async () => {
+          const samples = {};
+          let parseError = null;
+
+          for (const [cls, ta] of Object.entries(textareas)) {
+            const raw = ta.value.trim();
+            if (!raw) continue;
+            try {
+              samples[cls] = JSON.parse(raw);
+            } catch (e) {
+              parseError = `Class ${cls}: invalid JSON — ${e.message}`;
+              break;
+            }
+          }
+
+          if (parseError) {
+            bFeedback.className = "baseline-feedback visible error";
+            bFeedback.textContent = parseError;
+            return;
+          }
+          if (Object.keys(samples).length === 0) {
+            bFeedback.className = "baseline-feedback visible error";
+            bFeedback.textContent = "Please fill in at least one class sample.";
+            return;
+          }
+
+          const csrfCookie = document.cookie
+            .split("; ")
+            .find((r) => r.startsWith("csrf_access_token="));
+          const csrfToken = csrfCookie
+            ? csrfCookie.split("=").slice(1).join("=")
+            : null;
+          if (!csrfToken) {
+            bFeedback.className = "baseline-feedback visible error";
+            bFeedback.textContent = "CSRF token missing. Reload and try again.";
+            return;
+          }
+
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Saving…";
+          try {
+            const res = await fetch(
+              `/api/v1/model-library/${encodeURIComponent(filename)}/baseline`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-CSRF-TOKEN": csrfToken,
+                },
+                body: JSON.stringify({ samples }),
+              },
+            );
+            const data = await res.json();
+            if (res.ok && data.status === "success") {
+              bFeedback.className = "baseline-feedback visible success";
+              bFeedback.textContent = `Baseline saved for classes: ${data.classes.join(", ")}.`;
+            } else {
+              bFeedback.className = "baseline-feedback visible error";
+              bFeedback.textContent = data.error || "Failed to save baseline.";
+            }
+          } catch {
+            bFeedback.className = "baseline-feedback visible error";
+            bFeedback.textContent =
+              "Network error — check the server connection.";
+          } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Save Baseline";
+          }
+        });
+
+        baselinePanel.classList.add("visible");
+      }
+
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         feedback.className = "feedback";
@@ -522,9 +1023,17 @@
         fd.append("description", desc);
         fd.append("model_file", file);
 
-        const csrfCookie = document.cookie.split("; ").find(r => r.startsWith("csrf_access_token="));
-        const csrfToken  = csrfCookie ? csrfCookie.split("=").slice(1).join("=") : null;
-        if (!csrfToken) return showFeedback("error", "CSRF token missing. Please reload the page and try again.");
+        const csrfCookie = document.cookie
+          .split("; ")
+          .find((r) => r.startsWith("csrf_access_token="));
+        const csrfToken = csrfCookie
+          ? csrfCookie.split("=").slice(1).join("=")
+          : null;
+        if (!csrfToken)
+          return showFeedback(
+            "error",
+            "CSRF token missing. Please reload the page and try again.",
+          );
 
         setLoading(true);
         try {
@@ -539,8 +1048,10 @@
               "success",
               `Model "${data.model_name}" saved successfully.`,
             );
+            _uploadedFilename = data.filename;
             form.reset();
             chosenLbl.style.display = "none";
+            if (data.inspection) renderInspection(data.inspection);
           } else {
             showFeedback("error", data.error || "Upload failed.");
           }

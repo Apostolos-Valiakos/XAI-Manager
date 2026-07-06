@@ -40,11 +40,14 @@ from flask_jwt_extended import (
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 from celery import Celery
+import hashlib
 import requests
 
 from config import Config
 from models import db, User, Report
 from analysis.xai import run_agnostic_xai_task
+from analysis.model_inspector import inspect_model
+from analysis.baseline_comparator import save_baseline
 from swagger_schemas import (
     tag_reports,
     tag_models,
@@ -82,6 +85,8 @@ app = OpenAPI(
     swagger_url="/",
 )
 app.config.from_object(Config)
+# Ensure Werkzeug picks up the limit even if flask-openapi3 defers config loading
+app.config["MAX_CONTENT_LENGTH"] = Config.MAX_CONTENT_LENGTH
 
 OUTPUT_DIR = Path("reports")
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -92,6 +97,8 @@ MODELS_FOLDER = Path("models")
 MODELS_FOLDER.mkdir(exist_ok=True)
 MODELS_META_FOLDER = MODELS_FOLDER / "meta"
 MODELS_META_FOLDER.mkdir(exist_ok=True)
+MODELS_BASELINES_FOLDER = MODELS_FOLDER / "baselines"
+MODELS_BASELINES_FOLDER.mkdir(exist_ok=True)
 
 ALLOWED_MODEL_EXTENSIONS = {".pkl", ".h5"}
 
@@ -441,12 +448,17 @@ def upload_model_to_library(form: ModelUploadForm):
 
     model_file.save(MODELS_FOLDER / filename)
 
+    sha256 = hashlib.sha256((MODELS_FOLDER / filename).read_bytes()).hexdigest()
+    inspection = inspect_model(str(MODELS_FOLDER / filename))
+
     meta = {
         "name": model_name,
         "description": description,
         "filename": filename,
         "uploaded_by": current_user.username,
         "uploaded_at": datetime.now().isoformat(),
+        "sha256": sha256,
+        "inspection": inspection,
     }
     meta_filename = filename.rsplit(".", 1)[0] + ".meta.json"
     with open(MODELS_META_FOLDER / meta_filename, "w") as f:
@@ -456,9 +468,88 @@ def upload_model_to_library(form: ModelUploadForm):
         "Model '%s' saved as %s by user %s", model_name, filename, current_user.username
     )
     return (
-        jsonify({"status": "success", "model_name": model_name, "filename": filename}),
+        jsonify(
+            {
+                "status": "success",
+                "model_name": model_name,
+                "filename": filename,
+                "inspection": inspection,
+            }
+        ),
         200,
     )
+
+
+@app.post(
+    "/api/v1/model-library/<filename>/baseline",
+    tags=[tag_models],
+    responses={
+        "200": ModelUploadResponse,
+        "400": ErrorResponse,
+        "403": ErrorResponse,
+        "404": ErrorResponse,
+    },
+    summary="Save baseline samples for a library model",
+    description=(
+        "Stores one representative JSON sample per predicted class. "
+        "These baselines are used at inference time to compute an anomaly score "
+        "that detects malformed or out-of-distribution inputs."
+    ),
+)
+def save_model_baseline(path: ReportFilePath):
+    verify_jwt_in_request()
+    if get_jwt_identity() != str(current_user.id):
+        return jsonify({"error": "Token mismatch"}), 403
+
+    filename = path.filename
+    meta_name = filename.rsplit(".", 1)[0] + ".meta.json"
+    meta_path = MODELS_META_FOLDER / meta_name
+    if not meta_path.exists():
+        return jsonify({"error": f"No library model found for '{filename}'"}), 404
+
+    with open(meta_path, encoding="utf-8") as f:
+        meta = json.load(f)
+
+    body = request.get_json(silent=True) or {}
+    samples = body.get("samples")
+    if not samples or not isinstance(samples, dict):
+        return (
+            jsonify({"error": "'samples' must be a JSON object keyed by class label"}),
+            400,
+        )
+
+    expected_classes = meta.get("inspection", {}).get("classes")
+    if expected_classes is not None:
+        expected_keys = {str(c) for c in expected_classes}
+        provided_keys = set(samples.keys())
+        missing = expected_keys - provided_keys
+        if missing:
+            return (
+                jsonify({"error": f"Missing baseline for classes: {sorted(missing)}"}),
+                400,
+            )
+
+    slug = filename.rsplit(".", 1)[0]
+    save_baseline(slug, samples)
+
+    logger.info(
+        "Baseline saved for model '%s' by user %s", filename, current_user.username
+    )
+    return (
+        jsonify(
+            {
+                "status": "success",
+                "filename": filename,
+                "classes": sorted(samples.keys()),
+            }
+        ),
+        200,
+    )
+
+
+@app.route("/assets/<path:filename>")
+def serve_asset(filename):
+    return send_file(f"assets/{filename}")
 
 
 @app.get(
