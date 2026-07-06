@@ -1,0 +1,23 @@
+<svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="XAI Manager">
+  <defs>
+    <linearGradient id="xai-bg" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#312E81"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="13.5" fill="url(#xai-bg)"/>
+  <!-- center axis -->
+  <line x1="32" y1="9" x2="32" y2="54" stroke="rgba(255,255,255,0.28)" stroke-width="0.7"/>
+  <!-- positive bar 1: long -->
+  <path d="M32,11 L50.2,11 Q53,11 53,13.75 Q53,16.5 50.2,16.5 L32,16.5 Z" fill="#FF6040"/>
+  <!-- positive bar 2: medium -->
+  <path d="M32,20 L43.2,20 Q46,20 46,22.75 Q46,25.5 43.2,25.5 L32,25.5 Z" fill="#FF6040" opacity="0.80"/>
+  <!-- negative bar 3: medium-long -->
+  <path d="M32,29 L32,34.5 L13.8,34.5 Q11,34.5 11,31.75 Q11,29 13.8,29 Z" fill="#22D3EE"/>
+  <!-- positive bar 4: short -->
+  <path d="M32,38 L37.2,38 Q40,38 40,40.75 Q40,43.5 37.2,43.5 L32,43.5 Z" fill="#FF6040" opacity="0.58"/>
+  <!-- negative bar 5: medium-short -->
+  <path d="M32,47 L32,52.5 L21.8,52.5 Q19,52.5 19,49.75 Q19,47 21.8,47 Z" fill="#22D3EE" opacity="0.72"/>
+  <!-- baseline dot -->
+  <circle cx="32" cy="57" r="2" fill="rgba(255,255,255,0.42)"/>
+</svg>
