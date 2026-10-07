@@ -655,6 +655,24 @@
             ></textarea>
           </div>
 
+          <!-- Model Kind -->
+          <div style="margin-bottom: 1.25rem">
+            <label class="field-label">Model Kind</label>
+            <select id="modelKind" class="field-input">
+              <option value="tabular" selected>
+                Tabular (scikit-learn / Keras estimator)
+              </option>
+              <option value="code_vulnerability">
+                Code Vulnerability (CodeBERT embeddings + k-NN)
+              </option>
+            </select>
+            <div class="drop-hint" style="margin-top: 0.35rem">
+              Code Vulnerability models take raw source code as input and
+              predict CVSS metrics from the most similar historical CVE
+              fixes — no SHAP/LIME is run for this kind.
+            </div>
+          </div>
+
           <!-- File drop zone -->
           <div style="margin-bottom: 1.5rem">
             <label class="field-label"
@@ -678,6 +696,37 @@
               <div
                 class="drop-chosen"
                 id="chosenFile"
+              ></div>
+            </div>
+          </div>
+
+          <!-- Reference CSV (code_vulnerability only) -->
+          <div
+            id="referenceCsvField"
+            style="margin-bottom: 1.5rem; display: none"
+          >
+            <label class="field-label"
+              >Reference CSV <span class="req">*</span></label
+            >
+            <div
+              class="drop-zone"
+              id="refDropZone"
+            >
+              <input
+                type="file"
+                id="referenceCsvFile"
+                accept=".csv"
+              />
+              <div class="drop-text">
+                <strong>Click to browse</strong> or drag &amp; drop
+              </div>
+              <div class="drop-hint">
+                Labeled samples with a METHOD_CHANGE_code column plus
+                CVE/CWE/CVSS columns — builds the nearest-neighbor database.
+              </div>
+              <div
+                class="drop-chosen"
+                id="chosenRefFile"
               ></div>
             </div>
           </div>
@@ -767,6 +816,44 @@
         chosenLbl.textContent = "✓ " + name;
         chosenLbl.style.display = "block";
       }
+
+      // ── Model Kind toggle + Reference CSV drop zone ──────────────────────
+      const modelKindSelect = document.getElementById("modelKind");
+      const referenceCsvField = document.getElementById("referenceCsvField");
+      const refDropZone = document.getElementById("refDropZone");
+      const refFileInput = document.getElementById("referenceCsvFile");
+      const chosenRefLbl = document.getElementById("chosenRefFile");
+
+      function isCodeVulnKind() {
+        return modelKindSelect.value === "code_vulnerability";
+      }
+
+      modelKindSelect.addEventListener("change", () => {
+        referenceCsvField.style.display = isCodeVulnKind() ? "block" : "none";
+      });
+
+      refDropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        refDropZone.classList.add("dragover");
+      });
+      refDropZone.addEventListener("dragleave", () =>
+        refDropZone.classList.remove("dragover"),
+      );
+      refDropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        refDropZone.classList.remove("dragover");
+        if (e.dataTransfer.files.length) {
+          refFileInput.files = e.dataTransfer.files;
+          chosenRefLbl.textContent = "✓ " + e.dataTransfer.files[0].name;
+          chosenRefLbl.style.display = "block";
+        }
+      });
+      refFileInput.addEventListener("change", () => {
+        if (refFileInput.files.length) {
+          chosenRefLbl.textContent = "✓ " + refFileInput.files[0].name;
+          chosenRefLbl.style.display = "block";
+        }
+      });
 
       function showFeedback(type, msg) {
         feedback.className = "feedback visible " + type;
@@ -1007,6 +1094,8 @@
         const name = document.getElementById("modelName").value.trim();
         const desc = document.getElementById("modelDesc").value.trim();
         const file = fileInput.files[0];
+        const kind = modelKindSelect.value;
+        const refFile = refFileInput.files[0];
 
         if (!name) return showFeedback("error", "Please enter a model name.");
         if (!file) return showFeedback("error", "Please select a model file.");
@@ -1018,10 +1107,22 @@
             "Only .pkl and .h5 files are supported.",
           );
 
+        if (isCodeVulnKind()) {
+          if (!refFile)
+            return showFeedback(
+              "error",
+              "Please select a reference CSV for a Code Vulnerability model.",
+            );
+          if (!refFile.name.toLowerCase().endsWith(".csv"))
+            return showFeedback("error", "Reference CSV must be a .csv file.");
+        }
+
         const fd = new FormData();
         fd.append("model_name", name);
         fd.append("description", desc);
+        fd.append("model_kind", kind);
         fd.append("model_file", file);
+        if (isCodeVulnKind()) fd.append("reference_csv", refFile);
 
         const csrfCookie = document.cookie
           .split("; ")
@@ -1051,6 +1152,8 @@
             _uploadedFilename = data.filename;
             form.reset();
             chosenLbl.style.display = "none";
+            chosenRefLbl.style.display = "none";
+            referenceCsvField.style.display = "none";
             if (data.inspection) renderInspection(data.inspection);
           } else {
             showFeedback("error", data.error || "Upload failed.");

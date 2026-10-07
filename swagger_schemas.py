@@ -59,11 +59,26 @@ class ModelUploadForm(BaseModel):
         "",
         description="Optional notes about the model version, training dataset, or intended use case.",
     )
+    model_kind: Optional[str] = Field(
+        "tabular",
+        description=(
+            "'tabular' (default; sklearn/Keras estimator) or 'code_vulnerability' "
+            "(a raw CodeBERT embeddings matrix used for k-NN prediction over source code)."
+        ),
+    )
     # Optional[bytes] so Pydantic doesn't reject the raw FileStorage object at
     # validation time. The actual file is read from request.files in the handler.
     model_file: Optional[bytes] = Field(
         None,
         description="Trained model binary (.pkl or .h5).",
+    )
+    reference_csv: Optional[bytes] = Field(
+        None,
+        description=(
+            "Required when model_kind is 'code_vulnerability'. Labeled CSV with a "
+            "METHOD_CHANGE_code column plus CVE/CWE/CVSS columns, used to build the "
+            "nearest-neighbor reference database."
+        ),
     )
 
 class BaselineSaveBody(BaseModel):
@@ -102,6 +117,7 @@ class ModelUploadResponse(BaseModel):
     status:     str = Field(..., description="'success'")
     model_name: str = Field(..., description="Display name as provided by the user")
     filename:   str = Field(..., description="Sanitised filename saved under models/")
+    kind:       Optional[str] = Field(None, description="'tabular' or 'code_vulnerability'")
 
 
 class ErrorResponse(BaseModel):

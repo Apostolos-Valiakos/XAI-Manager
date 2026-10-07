@@ -161,6 +161,20 @@ def generate_pdf_report(report_data: dict, filepath: Path):
     # Push vertical layout tracking past the bottom edge of the summary card block
     pdf.set_xy(20, current_y + card_height + 10)
 
+    # --- 1b. Flat Local Neighborhood Warning (only when SHAP/LIME found zero sensitivity) ---
+    flat_warning = report_data.get("flat_neighborhood_warning")
+    if flat_warning:
+        warn_y = pdf.get_y()
+        pdf.set_fill_color(255, 251, 235)  # pale amber
+        pdf.set_draw_color(217, 119, 6)  # amber border
+        pdf.set_line_width(0.3)
+        pdf.set_xy(20, warn_y)
+        pdf.set_font("DejaVu", "B", 9)
+        pdf.set_text_color(146, 64, 14)  # dark amber
+        pdf.multi_cell(170, 5, f"Warning: {flat_warning}", border=1, fill=True)
+        pdf.set_text_color(*COLOR_SLATE)
+        pdf.ln(4)
+
     # --- 2. Baseline Comparison Section (only when baseline exists) ---
     bc = report_data.get("baseline_comparison", {})
     if bc.get("has_baseline") and bc.get("anomaly_score") is not None:
@@ -216,9 +230,88 @@ def generate_pdf_report(report_data: dict, filepath: Path):
                              new_x=XPos.RIGHT, new_y=YPos.LAST)
                 pdf.ln()
 
+        llm_analysis = bc.get("llm_analysis")
+        if llm_analysis:
+            pdf.ln(3)
+            pdf.set_font("DejaVu", "I", 9)
+            pdf.set_text_color(*COLOR_SLATE)
+            pdf.multi_cell(0, 5, _sanitize_text(str(llm_analysis)))
+
         pdf.ln(6)
 
-    # --- 3. XAI Rationale Section ---
+    # --- 3. LLM Algorithm Advisory ---
+    llm_adv = report_data.get("llm_advisory")
+    if llm_adv and isinstance(llm_adv.get("recommended"), list):
+        pdf.set_font("DejaVu", "B", 13)
+        pdf.set_text_color(*COLOR_NAVY)
+        pdf.cell(0, 8, "LLM Algorithm Advisory", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(1)
+
+        rec_str = ", ".join(llm_adv.get("recommended", [])) or "none"
+        skip_str = ", ".join(llm_adv.get("skip", [])) or "none"
+        pdf.set_font("DejaVu", "B", 9)
+        pdf.set_text_color(*COLOR_SLATE)
+        pdf.cell(30, 5, "Recommended:", new_x=XPos.RIGHT, new_y=YPos.LAST)
+        pdf.set_font("DejaVu", "", 9)
+        pdf.cell(0, 5, rec_str, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.set_font("DejaVu", "B", 9)
+        pdf.cell(30, 5, "Skipped:", new_x=XPos.RIGHT, new_y=YPos.LAST)
+        pdf.set_font("DejaVu", "", 9)
+        pdf.cell(0, 5, skip_str, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+        rationale = llm_adv.get("rationale", "")
+        if rationale:
+            pdf.ln(2)
+            pdf.set_font("DejaVu", "I", 9)
+            pdf.set_text_color(*COLOR_SLATE)
+            pdf.multi_cell(0, 5, _sanitize_text(str(rationale)))
+
+        pdf.ln(5)
+
+    # --- 4. SHAP/LIME Consistency Check ---
+    cc = report_data.get("xai_consistency")
+    if cc and cc.get("consistency_score") is not None:
+        pdf.set_font("DejaVu", "B", 13)
+        pdf.set_text_color(*COLOR_NAVY)
+        pdf.cell(0, 8, "SHAP / LIME Consistency", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(1)
+
+        score_pct = int(round(cc["consistency_score"] * 100))
+        pdf.set_font("DejaVu", "", 10)
+        pdf.set_text_color(*COLOR_SLATE)
+        pdf.multi_cell(
+            0, 6,
+            f"Feature overlap (top-5): {score_pct}%   "
+            f"SHAP top: {', '.join(cc.get('shap_top', [])[:5])}   "
+            f"LIME top: {', '.join(cc.get('lime_top', [])[:5])}",
+        )
+
+        disagreements = cc.get("disagreements", [])
+        if disagreements:
+            pdf.ln(1)
+            pdf.set_font("DejaVu", "B", 9)
+            pdf.set_text_color(217, 119, 6)  # amber text for disagreements
+            pdf.multi_cell(
+                0, 5,
+                f"Disagreements (high SHAP rank, low LIME rank): {', '.join(disagreements)}"
+            )
+
+        shap_unc = report_data.get("shap_uncertainty", {})
+        if shap_unc:
+            top_feat = max(shap_unc, key=lambda k: shap_unc[k])
+            pdf.ln(1)
+            pdf.set_font("DejaVu", "I", 9)
+            pdf.set_text_color(*COLOR_SLATE)
+            n_boot = len(shap_unc)
+            pdf.cell(
+                0, 5,
+                f"SHAP bootstrap uncertainty (N=20): largest ±{shap_unc[top_feat]:.4f} on '{top_feat}'.",
+                new_x=XPos.LMARGIN, new_y=YPos.NEXT,
+            )
+
+        pdf.ln(5)
+
+    # --- 5. XAI Rationale Section ---
     pdf.set_font("DejaVu", "B", 13)
     pdf.set_text_color(*COLOR_NAVY)
     pdf.cell(
@@ -262,5 +355,172 @@ def generate_pdf_report(report_data: dict, filepath: Path):
             pdf.add_page()
 
         pdf.image(str(plot_path), x=20, y=pdf.get_y(), w=max_w)
+
+    pdf.output(str(filepath))
+
+
+def generate_code_vuln_pdf_report(report_data: dict, filepath: Path):
+    """
+    Renders the PDF for a code-vulnerability (CodeBERT k-NN) prediction.
+    Distinct from generate_pdf_report because the underlying model has no
+    SHAP/LIME attributions — the "explanation" is the nearest-neighbor
+    evidence itself, so this lays out a severity summary, a CVSS metrics
+    table, and a table of the most similar historical CVEs instead.
+    """
+    pdf = PDFReport()
+    pdf.set_margins(20, 20, 20)
+    pdf.add_font("DejaVu", "",  _FONT_REGULAR)
+    pdf.add_font("DejaVu", "B", _FONT_BOLD)
+    pdf.add_font("DejaVu", "I", _FONT_ITALIC)
+    pdf.add_page()
+
+    report_id = report_data.get("reportId", "N/A")
+    prediction = report_data.get("prediction", {})
+    severity = prediction.get("severity_score", {})
+    base_severity = prediction.get("predicted_base_severity", "N/A")
+
+    # --- 1. KPI Summary Card ---
+    current_y = pdf.get_y()
+    card_height = 24
+    pdf.set_fill_color(*COLOR_CARD_BG)
+    pdf.set_draw_color(*COLOR_CARD_BORDER)
+    pdf.set_line_width(0.3)
+    pdf.rect(20, current_y, 170, card_height, style="FD")
+
+    pdf.set_xy(25, current_y + 4)
+    pdf.set_font("DejaVu", "B", 8)
+    pdf.set_text_color(*COLOR_SLATE)
+    pdf.cell(85, 4, "REPORT IDENTIFIER", new_x=XPos.RIGHT, new_y=YPos.NEXT)
+    pdf.set_x(25)
+    pdf.set_font("DejaVu", "B", 11)
+    pdf.set_text_color(*COLOR_NAVY)
+    pdf.cell(85, 6, str(report_id))
+
+    pdf.set_xy(115, current_y + 4)
+    pdf.set_font("DejaVu", "B", 8)
+    pdf.set_text_color(*COLOR_SLATE)
+    pdf.cell(70, 4, "PREDICTED SEVERITY", align="R", new_x=XPos.RIGHT, new_y=YPos.NEXT)
+    pdf.set_x(115)
+    pdf.set_font("DejaVu", "B", 14)
+    pdf.set_text_color(*COLOR_NAVY)
+    score_str = f"{severity.get('average'):.1f}" if severity.get("average") is not None else "N/A"
+    pdf.cell(70, 6, f"{base_severity}  ({score_str}/10)", align="R")
+
+    pdf.set_xy(20, current_y + card_height + 10)
+
+    # --- 2. Reference-set disclosure ---
+    pdf.set_font("DejaVu", "I", 8)
+    pdf.set_text_color(*COLOR_SLATE)
+    pdf.multi_cell(
+        0, 5,
+        f"Prediction derived from the {prediction.get('k', 'N/A')} nearest neighbors "
+        f"among a reference set of {prediction.get('reference_set_size', 'N/A')} labeled "
+        f"historical vulnerability fixes. Query code: {prediction.get('token_count', 'N/A')} tokens"
+        + (" (truncated to model's 512-token limit)." if prediction.get("truncated") else "."),
+    )
+    pdf.ln(4)
+
+    # --- 3. CVSS Metrics Table ---
+    pdf.set_font("DejaVu", "B", 13)
+    pdf.set_text_color(*COLOR_NAVY)
+    pdf.cell(0, 8, "Predicted CVSS Metrics", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.ln(1)
+
+    _METRIC_LABELS = [
+        ("severity_score", "Base Score"),
+        ("base_severity", "Base Severity"),
+        ("attack_vector", "Attack Vector"),
+        ("attack_complexity", "Attack Complexity"),
+        ("privileges_required", "Privileges Required"),
+        ("user_interaction", "User Interaction"),
+        ("scope", "Scope"),
+        ("confidentiality_impact", "Confidentiality Impact"),
+        ("integrity_impact", "Integrity Impact"),
+        ("availability_impact", "Availability Impact"),
+    ]
+
+    col_widths = [55, 35, 35, 45]
+    headers = ["Metric", "Average", "Std Dev", "Neighbor Values"]
+    pdf.set_font("DejaVu", "B", 8)
+    pdf.set_fill_color(*COLOR_CARD_BG)
+    pdf.set_draw_color(*COLOR_CARD_BORDER)
+    pdf.set_line_width(0.2)
+    for w, h in zip(col_widths, headers):
+        pdf.cell(w, 6, h, border=1, fill=True, new_x=XPos.RIGHT, new_y=YPos.LAST)
+    pdf.ln()
+
+    pdf.set_font("DejaVu", "", 8)
+    for key, label in _METRIC_LABELS:
+        m = prediction.get(key)
+        if not m:
+            continue
+        avg = m.get("average")
+        std = m.get("std")
+        values_str = ", ".join(str(v) for v in m.get("values", []) if v is not None)[:60]
+        cells = [
+            label,
+            f"{avg:.3f}" if isinstance(avg, (int, float)) else "N/A",
+            f"{std:.3f}" if isinstance(std, (int, float)) else "N/A",
+            values_str,
+        ]
+        for w, val in zip(col_widths, cells):
+            pdf.cell(w, 5, val, border=1, new_x=XPos.RIGHT, new_y=YPos.LAST)
+        pdf.ln()
+
+    pdf.ln(6)
+
+    # --- 4. Nearest-Neighbor Evidence Table ---
+    neighbors = prediction.get("neighbors", [])
+    if neighbors:
+        pdf.set_font("DejaVu", "B", 13)
+        pdf.set_text_color(*COLOR_NAVY)
+        pdf.cell(0, 8, "Nearest-Neighbor Evidence (the explanation)", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(1)
+
+        col_widths = [30, 25, 80, 25]
+        headers = ["CVE", "CWE", "CWE Name", "Similarity"]
+        pdf.set_font("DejaVu", "B", 8)
+        pdf.set_fill_color(*COLOR_CARD_BG)
+        for w, h in zip(col_widths, headers):
+            pdf.cell(w, 6, h, border=1, fill=True, new_x=XPos.RIGHT, new_y=YPos.LAST)
+        pdf.ln()
+
+        pdf.set_font("DejaVu", "", 8)
+        for n in neighbors:
+            cells = [
+                str(n.get("cve_id") or "N/A"),
+                str(n.get("cwe_id") or "N/A"),
+                str(n.get("cwe_name") or "N/A")[:55],
+                f"{n.get('similarity', 0):.4f}",
+            ]
+            for w, val in zip(col_widths, cells):
+                pdf.cell(w, 5, val, border=1, new_x=XPos.RIGHT, new_y=YPos.LAST)
+            pdf.ln()
+
+        pdf.ln(6)
+
+    # --- 5. Narrative ---
+    narrative = report_data.get("narrative")
+    if narrative:
+        pdf.set_font("DejaVu", "B", 13)
+        pdf.set_text_color(*COLOR_NAVY)
+        pdf.cell(0, 8, "Analyst Narrative", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(2)
+        pdf.set_font("DejaVu", "", 10)
+        pdf.set_text_color(*COLOR_SLATE)
+        pdf.multi_cell(0, 5.5, _sanitize_text(str(narrative)))
+        pdf.ln(4)
+
+    # --- 6. Input Code Snippet ---
+    code = report_data.get("input_code")
+    if code:
+        pdf.add_page()
+        pdf.set_font("DejaVu", "B", 13)
+        pdf.set_text_color(*COLOR_NAVY)
+        pdf.cell(0, 8, "Input Code", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(2)
+        pdf.set_font("Courier", "", 8)
+        pdf.set_text_color(*COLOR_SLATE)
+        pdf.multi_cell(0, 4, code[:4000])
 
     pdf.output(str(filepath))

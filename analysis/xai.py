@@ -2,10 +2,13 @@
 import os
 import json
 import hashlib
+import logging
 import joblib
 import numpy as np
 from pathlib import Path
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 import matplotlib
 
@@ -17,18 +20,24 @@ warnings.filterwarnings("ignore", message="X does not have valid feature names")
 # Local imports
 from models import db, Report
 from .data_utils import load_and_encode_data
-from .report_generation import generate_pdf_report
+from .report_generation import generate_pdf_report, generate_code_vuln_pdf_report
 from .risk_assessment import calculate_risk_and_class
 from .baseline_comparator import compare_to_baseline
+from .llm_advisor import suggest_algorithms, analyze_anomaly, analyze_pdp, analyze_code_vulnerability
+from .code_vuln.reference_store import build_or_load_reference
+from .code_vuln.predictor import predict as predict_code_vulnerability
 from .xai_algos.shap_exp import ShapExplainer
 from .xai_algos.lime_exp import LimeExplainer
 from .xai_algos.dice_exp import DiceExplainer
 from .xai_algos.anchors_exp import AnchorsExplainer
 from .xai_algos.ig_exp import IntegratedGradientsExplainer
+from .xai_algos.pdp_exp import PDPExplainer
 
 
 _MODELS_META_FOLDER = Path("models") / "meta"
 _MODELS_BASELINES_FOLDER = Path("models") / "baselines"
+_MODELS_CODE_VULN_DATA_FOLDER = Path("models") / "code_vuln_data"
+_MODELS_CODE_VULN_CACHE_FOLDER = Path("models") / "code_vuln_cache"
 
 
 def _sha256_file(path: str) -> str:
@@ -50,6 +59,50 @@ def _find_meta_by_hash(sha256_hex: str) -> dict | None:
         except Exception:
             continue
     return None
+
+
+_EXPLAINER_ALGO_NAME = {
+    "ShapExplainer": "SHAP",
+    "LimeExplainer": "LIME",
+    "DiceExplainer": "DiCE",
+    "AnchorsExplainer": "Anchors",
+    "IntegratedGradientsExplainer": "IntegratedGradients",
+}
+
+
+def _extract_lime_feature(condition: str, feature_names: list[str]) -> str:
+    """Recover the underlying feature name from a LIME condition string.
+
+    LIME conditions come in different shapes depending on whether the split is
+    one-sided ("Feature > value") or a binned range ("value < Feature <= value"),
+    so the feature name isn't reliably the first whitespace token. Match against
+    the known feature list instead, preferring the longest match to avoid a
+    shorter name matching as a substring of a longer one.
+    """
+    matches = [f for f in feature_names if f in condition]
+    if matches:
+        return max(matches, key=len)
+    return condition.split(" ")[0]
+
+
+def _consistency_check(
+    shap_weights: dict, lime_weights: dict, feature_names: list[str], top_n: int = 5
+) -> dict:
+    """Compare top-N features from SHAP vs LIME and return an overlap/disagreement report."""
+    shap_top = sorted(shap_weights, key=lambda k: abs(shap_weights[k]), reverse=True)[:top_n]
+    lime_features = {}
+    for condition, w in lime_weights.items():
+        feat = _extract_lime_feature(condition, feature_names)
+        if feat not in lime_features or abs(w) > abs(lime_features[feat]):
+            lime_features[feat] = w
+    lime_top = sorted(lime_features, key=lambda k: abs(lime_features[k]), reverse=True)[:top_n]
+    overlap = len(set(shap_top) & set(lime_top))
+    return {
+        "consistency_score": round(overlap / top_n, 2),
+        "shap_top": shap_top,
+        "lime_top": lime_top,
+        "disagreements": [f for f in shap_top if f not in set(lime_top)],
+    }
 
 
 def _check_feature_compatibility(model, feature_names: list[str]):
@@ -86,6 +139,121 @@ def _check_feature_compatibility(model, feature_names: list[str]):
         )
 
 
+def _run_code_vuln_task(model_path, features, output_dir, report_id, bg_path, user_id):
+    """
+    Prediction pipeline for code-vulnerability models (a raw CodeBERT
+    embeddings matrix, not a real estimator). Input is source code text
+    rather than a flat feature vector; the model's "explanation" is the
+    nearest-neighbor evidence itself, so SHAP/LIME/etc. do not apply here.
+    """
+    code = features.get("code")
+    if not code or not isinstance(code, str):
+        raise ValueError(
+            "Code-vulnerability models require a 'code' string field "
+            '(e.g. {"code": "def foo(): ..."}), not a flat feature dict.'
+        )
+
+    # --- Resolve the labeled reference CSV ---
+    # Priority: an uploaded bg_file for this request; otherwise, the CSV
+    # registered against this exact model in the Model Library.
+    reference_csv_path = bg_path
+    model_hash = None
+    try:
+        model_hash = _sha256_file(model_path)
+    except Exception:
+        pass
+
+    meta = _find_meta_by_hash(model_hash) if model_hash else None
+    if not reference_csv_path and meta and meta.get("reference_csv"):
+        candidate = _MODELS_CODE_VULN_DATA_FOLDER / meta["reference_csv"]
+        if candidate.exists():
+            reference_csv_path = str(candidate)
+
+    if not reference_csv_path:
+        raise ValueError(
+            "No reference CSV available for this code-vulnerability model. "
+            "Upload one as the background CSV for this request, or register "
+            "it once via the Model Library (kind='code_vulnerability')."
+        )
+
+    # Cache slug: hash the reference CSV's own contents so identical CSVs
+    # reuse the embedding cache regardless of upload path / report ID.
+    ref_slug = _sha256_file(reference_csv_path)[:16]
+    reference = build_or_load_reference(
+        reference_csv_path, str(_MODELS_CODE_VULN_CACHE_FOLDER), ref_slug
+    )
+
+    prediction = predict_code_vulnerability(code, reference)
+
+    try:
+        narrative = analyze_code_vulnerability(code, prediction)
+    except Exception:
+        logger.warning(
+            "LLM code-vulnerability narrative failed for report %s.", report_id, exc_info=True,
+        )
+        narrative = None
+    if not narrative:
+        top = prediction["neighbors"][0] if prediction["neighbors"] else None
+        narrative = (
+            f"Predicted base severity: {prediction['predicted_base_severity']} "
+            f"(score {prediction['severity_score']['average']}/10, "
+            f"based on the {prediction['k']} most similar historical fixes "
+            f"out of {prediction['reference_set_size']} in the reference set)."
+        )
+        if top:
+            narrative += (
+                f" Closest match: {top['cve_id']} ({top['cwe_id']}: {top['cwe_name']}), "
+                f"similarity {top['similarity']:.3f}."
+            )
+
+    json_filename = f"{report_id}.json"
+    pdf_filename = f"{report_id}.pdf"
+    json_path = output_dir / json_filename
+    pdf_path = output_dir / pdf_filename
+
+    report_payload = {
+        "reportId": report_id,
+        "model_kind": "code_vulnerability",
+        "input_code": code,
+        "prediction": prediction,
+        "narrative": narrative,
+    }
+
+    generate_code_vuln_pdf_report(report_payload, pdf_path)
+
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(report_payload, f, indent=2, ensure_ascii=False)
+
+    total_risk = None
+    if prediction["severity_score"]["average"] is not None:
+        total_risk = round(prediction["severity_score"]["average"] * 10, 1)
+
+    top_neighbor = prediction["neighbors"][0] if prediction["neighbors"] else {}
+
+    try:
+        db_report = Report(
+            id=report_id,
+            kind="code_vulnerability",
+            total_risk=total_risk,
+            risk_class=prediction["predicted_base_severity"],
+            cve_id=top_neighbor.get("cve_id"),
+            cwe_id=top_neighbor.get("cwe_id"),
+            user_id=user_id,
+            json_path=json_filename,
+            pdf_path=pdf_filename,
+        )
+        db.session.add(db_report)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    return {
+        "json": f"/reports/{json_filename}",
+        "pdf": f"/reports/{pdf_filename}",
+    }
+
+
 def run_agnostic_xai_task(
     model_path, features, output_dir_str, report_id, bg_path, user_id
 ):
@@ -104,6 +272,13 @@ def run_agnostic_xai_task(
         else:
             model = joblib.load(model_path)
             is_classifier = hasattr(model, "predict_proba")
+
+        # A raw embeddings matrix (no .predict) means this is a code-vulnerability
+        # k-NN model, not a tabular estimator — route to its own pipeline entirely.
+        if isinstance(model, np.ndarray):
+            return _run_code_vuln_task(
+                model_path, features, output_dir, report_id, bg_path, user_id
+            )
 
         # --- STEP 2: Prepare Data ---
         # Strip keys that are metadata/targets, not model input features
@@ -124,11 +299,40 @@ def run_agnostic_xai_task(
         else:
             pred_val = int(model.predict(prediction_data)[0])
 
-        # --- STEP 3.5: Baseline Comparison ---
-        baseline_result = {"has_baseline": False}
+        # --- STEP 3.5: Model Library Lookup ---
+        model_hash = None
+        meta = None
         try:
             model_hash = _sha256_file(model_path)
             meta = _find_meta_by_hash(model_hash)
+        except Exception:
+            pass
+
+        # --- STEP 3.5a: LLM Algorithm Selector ---
+        llm_selection = None
+        try:
+            insp = (meta or {}).get("inspection", {})
+            llm_selection = suggest_algorithms(
+                model_type=insp.get("model_type", type(model).__name__),
+                n_features=insp.get("n_features", data_context["encoded_input_df"].shape[1]),
+                feature_names=insp.get("feature_names"),
+                n_classes=insp.get("n_classes"),
+                is_classifier=is_classifier,
+                is_nn=is_nn,
+                has_real_bg=not data_context["bg_is_synthetic"],
+                pred_val=pred_val,
+            )
+        except Exception:
+            logger.warning(
+                "LLM algorithm selector failed for report %s; running all explainers unfiltered.",
+                report_id, exc_info=True,
+            )
+
+        recommended_algos = set(llm_selection["recommended"]) if llm_selection else None
+
+        # --- STEP 3.5b: Baseline Comparison ---
+        baseline_result = {"has_baseline": False}
+        try:
             if meta:
                 slug = meta["filename"].rsplit(".", 1)[0]
                 baseline_path = _MODELS_BASELINES_FOLDER / f"{slug}.baseline.json"
@@ -140,7 +344,23 @@ def run_agnostic_xai_task(
         except Exception as e:
             baseline_result = {"has_baseline": False, "error": str(e)}
 
-        # --- STEP 4: Run All XAI Algorithms ---
+        # --- STEP 3.5c: LLM Anomaly Analyst ---
+        if baseline_result.get("has_baseline"):
+            try:
+                llm_anomaly_text = analyze_anomaly(
+                    predicted_class=baseline_result["predicted_class"],
+                    anomaly_score=baseline_result["anomaly_score"],
+                    top_deviations=baseline_result.get("top_deviations", []),
+                    model_type=type(model).__name__,
+                )
+                baseline_result["llm_analysis"] = llm_anomaly_text
+            except Exception:
+                logger.warning(
+                    "LLM anomaly analyst failed for report %s.", report_id, exc_info=True,
+                )
+                baseline_result["llm_analysis"] = None
+
+        # --- STEP 4: Run XAI Algorithms (filtered by LLM selector) ---
         explainers = [
             ShapExplainer(model, data_context, is_classifier, is_nn, pred_val),
             LimeExplainer(model, data_context, is_classifier, is_nn, pred_val),
@@ -154,9 +374,17 @@ def run_agnostic_xai_task(
         xai_narrative = ""
         plots = {}
         weights_dict = {}
+        shap_uncertainty = {}
 
         for explainer in explainers:
+            algo_name = _EXPLAINER_ALGO_NAME.get(
+                type(explainer).__name__, type(explainer).__name__
+            )
             try:
+                if recommended_algos is not None and algo_name not in recommended_algos:
+                    xai_narrative += f"{algo_name} skipped by LLM advisor.\n"
+                    continue
+
                 res = explainer.explain(output_dir, report_id)
                 if res.get("narrative"):
                     xai_narrative += f"{res['narrative']}\n"
@@ -169,10 +397,69 @@ def run_agnostic_xai_task(
                     elif "lime" in cls_name:
                         weights_dict["lime"] = res["weights"]
 
+                if "shap_uncertainty" in res:
+                    shap_uncertainty = res["shap_uncertainty"]
+
             except Exception as e:
                 xai_narrative += (
                     f"\n[Error in {explainer.__class__.__name__}: {str(e)}]"
                 )
+
+        # --- STEP 4.5: Partial Dependence Plots ---
+        if data_context.get("shap_weights") and not is_nn:
+            try:
+                pdp = PDPExplainer(model, data_context, is_classifier, is_nn, pred_val)
+                pdp_result = pdp.explain(output_dir, report_id)
+                if pdp_result.get("narrative"):
+                    xai_narrative += f"\n{pdp_result['narrative']}\n"
+                plots.update(pdp_result.get("plots", {}))
+
+                try:
+                    pdp_llm_text = analyze_pdp(
+                        pdp_result.get("pdp_data", []), pred_val, type(model).__name__
+                    )
+                    if pdp_llm_text:
+                        xai_narrative += f"\n{pdp_llm_text}\n"
+                except Exception:
+                    logger.warning(
+                        "LLM PDP interpretation failed for report %s.", report_id, exc_info=True,
+                    )
+            except Exception as e:
+                xai_narrative += f"\n[Error in PDPExplainer: {str(e)}]"
+
+        # --- STEP 4.6: SHAP/LIME Consistency Check ---
+        consistency_check = None
+        if weights_dict.get("shap") and weights_dict.get("lime"):
+            try:
+                consistency_check = _consistency_check(
+                    weights_dict["shap"], weights_dict["lime"], data_context["feature_names"]
+                )
+            except Exception:
+                pass
+
+        # --- STEP 4.7: Flat Local Neighborhood Detection ---
+        # When no real background CSV is provided, the synthetic background is just
+        # small noise around the single input row. A shallow/regularized model can
+        # easily produce identical predictions across that whole neighborhood, which
+        # makes SHAP/LIME/PDP all report ~zero contribution for every feature even
+        # though the model may rely heavily on those features globally.
+        flat_neighborhood_warning = None
+        if data_context.get("bg_is_synthetic"):
+            _FLAT_THRESH = 1e-6
+            shap_w = weights_dict.get("shap") or {}
+            lime_w = weights_dict.get("lime") or {}
+            shap_flat = bool(shap_w) and all(abs(v) < _FLAT_THRESH for v in shap_w.values())
+            lime_flat = bool(lime_w) and all(abs(v) < _FLAT_THRESH for v in lime_w.values())
+            if shap_flat and lime_flat:
+                flat_neighborhood_warning = (
+                    "No local sensitivity detected: SHAP and LIME both report "
+                    "near-zero contributions for every feature around this input. "
+                    "No real background CSV was provided, so the synthetic "
+                    "background (small noise around this single input) may not be "
+                    "wide enough to cross this model's decision boundaries. Upload "
+                    "a real background CSV for more informative local explanations."
+                )
+                xai_narrative += f"\n[{flat_neighborhood_warning}]\n"
 
         # --- STEP 5: Risk Scoring ---
         impact = features.get("impactValue", 0)
@@ -201,6 +488,10 @@ def run_agnostic_xai_task(
             "xai_rationale": {"narrative": xai_narrative.strip()},
             "plots": pdf_plots,
             "baseline_comparison": baseline_result,
+            "llm_advisory": llm_selection,
+            "xai_consistency": consistency_check,
+            "shap_uncertainty": shap_uncertainty,
+            "flat_neighborhood_warning": flat_neighborhood_warning,
         }
         generate_pdf_report(pdf_report_data, pdf_path)
 
@@ -212,6 +503,10 @@ def run_agnostic_xai_task(
             "plots": json_plots,
             "weights": weights_dict,
             "baseline_comparison": baseline_result,
+            "llm_advisory": llm_selection,
+            "xai_consistency": consistency_check,
+            "shap_uncertainty": shap_uncertainty,
+            "flat_neighborhood_warning": flat_neighborhood_warning,
         }
 
         # Save out clean JSON block

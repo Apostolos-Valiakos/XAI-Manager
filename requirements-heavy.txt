@@ -1,3 +1,6 @@
 tensorflow>=2.20,<3.0
 scikit-learn>=1.5.2
 pandas
+# CodeBERT encoder for the code-vulnerability (k-NN) model pipeline
+torch>=2.2,<3.0
+transformers>=4.40,<5.0

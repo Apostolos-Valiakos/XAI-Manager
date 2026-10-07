@@ -1,4 +1,5 @@
 # analysis/xai_algos/shap_exp.py
+import os
 import shap
 import numpy as np
 import matplotlib.pyplot as plt
@@ -230,9 +231,72 @@ class ShapExplainer(BaseExplainer):
         plt.close(fig)
 
         raw_weights = {f: float(imp) for f, imp in feature_impacts}
+        # Store for downstream consumers (PDP explainer, consistency check)
+        self.data_context["shap_weights"] = raw_weights
+
+        # --- Bootstrap uncertainty (TreeExplainer only; KernelExplainer is too slow) ---
+        _N_BOOTSTRAP = int(os.getenv("SHAP_BOOTSTRAP_N", "20"))
+        shap_std_dict = {}
+        if _N_BOOTSTRAP > 0 and isinstance(explainer, shap.TreeExplainer):
+            rng = np.random.default_rng(42)
+            boot_vals = []
+            for _ in range(_N_BOOTSTRAP):
+                noise = rng.normal(0, 0.02 * (np.abs(input_values) + 1e-9))
+                perturbed = input_values + noise
+                try:
+                    bsv = explainer.shap_values(perturbed, check_additivity=False)
+                except TypeError:
+                    bsv = explainer.shap_values(perturbed)
+                if isinstance(bsv, list):
+                    b_cls = min(int(self.pred_val), len(bsv) - 1)
+                    bsv = np.asarray(bsv[b_cls])
+                else:
+                    bsv = np.asarray(bsv)
+                    if bsv.ndim == 3:
+                        b_cls = min(int(self.pred_val), bsv.shape[2] - 1)
+                        bsv = bsv[:, :, b_cls]
+                bsv = bsv[0].ravel() if bsv.ndim == 2 else bsv.ravel()
+                boot_vals.append(bsv)
+            if boot_vals:
+                std_arr = np.std(boot_vals, axis=0)
+                shap_std_dict = {
+                    f: float(s) for f, s in zip(self.feature_names, std_arr)
+                }
+
+        # Add error bars for the top features if bootstrap ran
+        if shap_std_dict:
+            sorted_stds = [shap_std_dict.get(f, 0.0) for f, _ in sorted_impacts]
+            # Redraw bar chart with error bars
+            fig2, ax2 = plt.subplots(
+                figsize=(9, max(4, len(sorted_impacts) * 0.45 + 1.5))
+            )
+            ax2.barh(range(len(sorted_impacts)), impact_vals, xerr=sorted_stds,
+                     color=colors, edgecolor="white", height=0.65,
+                     error_kw={"ecolor": "gray", "capsize": 3, "linewidth": 0.8})
+            ax2.set_yticks(range(len(sorted_impacts)))
+            ax2.set_yticklabels(feat_labels, fontsize=9)
+            ax2.invert_yaxis()
+            ax2.axvline(0, color="black", linewidth=0.8)
+            for i, val in enumerate(impact_vals):
+                label = f"+{val:.4f}" if val >= 0 else f"{val:.4f}"
+                ha = "left" if val >= 0 else "right"
+                ax2.text(val + (offset if val >= 0 else -offset), i,
+                         label, va="center", ha=ha, fontsize=8)
+            ax2.set_xlabel("SHAP value (contribution to model output)", fontsize=9)
+            ax2.set_title(
+                f"SHAP Feature Contributions  |  baseline: {base_val:.4f}  "
+                f"|  ±bootstrap (N={_N_BOOTSTRAP})",
+                fontsize=10, pad=10,
+            )
+            ax2.margins(x=0.18)
+            fig2.tight_layout()
+            fig2.savefig(plot_path, bbox_inches="tight", dpi=120)
+            plt.close(fig2)
+            plt.close(fig)
 
         return {
             "narrative": narrative,
             "plots": {"shap": str(plot_path)},
             "weights": raw_weights,
+            "shap_uncertainty": shap_std_dict,
         }

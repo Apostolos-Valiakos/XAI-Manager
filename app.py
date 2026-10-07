@@ -99,8 +99,11 @@ MODELS_META_FOLDER = MODELS_FOLDER / "meta"
 MODELS_META_FOLDER.mkdir(exist_ok=True)
 MODELS_BASELINES_FOLDER = MODELS_FOLDER / "baselines"
 MODELS_BASELINES_FOLDER.mkdir(exist_ok=True)
+MODELS_CODE_VULN_DATA_FOLDER = MODELS_FOLDER / "code_vuln_data"
+MODELS_CODE_VULN_DATA_FOLDER.mkdir(exist_ok=True)
 
 ALLOWED_MODEL_EXTENSIONS = {".pkl", ".h5"}
+ALLOWED_MODEL_KINDS = {"tabular", "code_vulnerability"}
 
 
 # === Celery Factory ===
@@ -277,8 +280,12 @@ def serve_report(filename):
     },
     summary="Generate an XAI report",
     description=(
-        "Runs SHAP, LIME, DiCE, Anchors, and Integrated Gradients on the supplied model "
-        "and feature values. Returns download links for the JSON and PDF reports. "
+        "For tabular models (.pkl sklearn / .h5 Keras): runs SHAP, LIME, DiCE, Anchors, "
+        "and Integrated Gradients on the supplied model and feature values. "
+        "For code-vulnerability models (a raw CodeBERT embeddings matrix .pkl): pass "
+        "`{\"code\": \"...\"}` instead of a flat feature dict, and use `bg_file` for the "
+        "labeled reference CSV (or register one via the Model Library so it's reused "
+        "automatically). Returns download links for the JSON and PDF reports. "
         "When Celery is configured (Redis broker), the task is queued and a `taskId` is "
         "returned for polling via `GET /api/v1/task-status/{task_id}`."
     ),
@@ -294,9 +301,26 @@ def generate_report(form: GenerateReportForm):
 
     try:
         data = json.loads(raw_json)
-        features = data.get("features", data)
     except json.JSONDecodeError as e:
         return jsonify({"error": f"Invalid JSON: {e}"}), 400
+
+    if not isinstance(data, dict):
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "The 'json' field must be a JSON object, not a "
+                        f"{type(data).__name__}. Expected either "
+                        '{"features": {...}} for tabular models, or '
+                        '{"code": "..."} for code-vulnerability models '
+                        "(not a list of records)."
+                    )
+                }
+            ),
+            400,
+        )
+
+    features = data.get("features", data)
 
     if not isinstance(features, dict) or not features:
         return jsonify({"error": "'features' must be a non-empty JSON object"}), 400
@@ -433,6 +457,13 @@ def upload_model_to_library(form: ModelUploadForm):
     description = request.form.get("description", "").strip()
     model_file = request.files.get("model_file")
 
+    model_kind = request.form.get("model_kind", "tabular").strip().lower() or "tabular"
+    if model_kind not in ALLOWED_MODEL_KINDS:
+        return (
+            jsonify({"error": f"model_kind must be one of {sorted(ALLOWED_MODEL_KINDS)}"}),
+            400,
+        )
+
     if not model_file or model_file.filename == "":
         return jsonify({"error": "A model file is required"}), 400
 
@@ -440,13 +471,42 @@ def upload_model_to_library(form: ModelUploadForm):
     if ext not in ALLOWED_MODEL_EXTENSIONS:
         return jsonify({"error": "Model file must be .pkl or .h5"}), 400
 
+    # code_vulnerability models are a raw embeddings matrix with no labels of
+    # their own, so a labeled reference CSV (code + CVE/CWE/CVSS columns) must
+    # be uploaded alongside it to build the nearest-neighbor database.
+    reference_csv_file = None
+    if model_kind == "code_vulnerability":
+        reference_csv_file = request.files.get("reference_csv")
+        if not reference_csv_file or reference_csv_file.filename == "":
+            return (
+                jsonify(
+                    {
+                        "error": (
+                            "A reference_csv file is required for code_vulnerability "
+                            "models (labeled code samples with CVE/CWE/CVSS columns, "
+                            "including a METHOD_CHANGE_code column)."
+                        )
+                    }
+                ),
+                400,
+            )
+        ref_ext = os.path.splitext(secure_filename(reference_csv_file.filename))[1].lower()
+        if ref_ext != ".csv":
+            return jsonify({"error": "reference_csv must be a .csv file"}), 400
+
     slug = re.sub(r"[^\w\s-]", "", model_name.lower())
     slug = re.sub(r"[\s-]+", "_", slug).strip("_") or uuid.uuid4().hex[:8]
     filename = f"{slug}{ext}"
     if (MODELS_FOLDER / filename).exists():
         filename = f"{slug}_{uuid.uuid4().hex[:6]}{ext}"
+        slug = filename.rsplit(".", 1)[0]
 
     model_file.save(MODELS_FOLDER / filename)
+
+    reference_csv_filename = None
+    if reference_csv_file is not None:
+        reference_csv_filename = f"{slug}.csv"
+        reference_csv_file.save(MODELS_CODE_VULN_DATA_FOLDER / reference_csv_filename)
 
     sha256 = hashlib.sha256((MODELS_FOLDER / filename).read_bytes()).hexdigest()
     inspection = inspect_model(str(MODELS_FOLDER / filename))
@@ -455,6 +515,8 @@ def upload_model_to_library(form: ModelUploadForm):
         "name": model_name,
         "description": description,
         "filename": filename,
+        "kind": model_kind,
+        "reference_csv": reference_csv_filename,
         "uploaded_by": current_user.username,
         "uploaded_at": datetime.now().isoformat(),
         "sha256": sha256,
@@ -465,7 +527,8 @@ def upload_model_to_library(form: ModelUploadForm):
         json.dump(meta, f, indent=2)
 
     logger.info(
-        "Model '%s' saved as %s by user %s", model_name, filename, current_user.username
+        "Model '%s' saved as %s (kind=%s) by user %s",
+        model_name, filename, model_kind, current_user.username,
     )
     return (
         jsonify(
@@ -473,6 +536,7 @@ def upload_model_to_library(form: ModelUploadForm):
                 "status": "success",
                 "model_name": model_name,
                 "filename": filename,
+                "kind": model_kind,
                 "inspection": inspection,
             }
         ),

@@ -16,6 +16,7 @@ def inspect_model(path: str) -> dict:
         "n_estimators": None,
         "top_importances": [],
         "zero_importance_count": 0,
+        "kind_guess": "tabular",
         "error": None,
     }
 
@@ -36,6 +37,16 @@ def inspect_model(path: str) -> dict:
             return {**base, "model_type": "Keras/TensorFlow", "n_features": n_feat}
         except Exception as e:
             return {**base, "error": str(e)}
+
+    # --- Raw embeddings matrix (code-vulnerability reference set), not an estimator ---
+    if isinstance(model, np.ndarray):
+        return {
+            **base,
+            "model_type": "Embeddings matrix (no .predict — code-vulnerability k-NN reference)",
+            "n_features": int(model.shape[1]) if model.ndim == 2 else None,
+            "kind_guess": "code_vulnerability",
+            "embedding_rows": int(model.shape[0]) if model.ndim >= 1 else None,
+        }
 
     # --- Unwrap Pipeline ---
     try:

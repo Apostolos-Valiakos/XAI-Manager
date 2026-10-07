@@ -35,3 +35,9 @@ class Config:
     # Eager mode (synchronous) when no external broker is configured
     CELERY_TASK_ALWAYS_EAGER = not bool(os.getenv("CELERY_BROKER_URL"))
     CELERY_TASK_STORE_EAGER_RESULT = True
+
+    # Ollama LLM advisor — gracefully degraded when Ollama is not running
+    OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "mistral")
+    # Set to 0 to disable SHAP bootstrap uncertainty (faster, no error bars)
+    SHAP_BOOTSTRAP_N = int(os.getenv("SHAP_BOOTSTRAP_N", "20"))

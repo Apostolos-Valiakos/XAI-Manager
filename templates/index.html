@@ -721,7 +721,9 @@
               <div>
                 <label class="field-label"
                   >Required for string features &mdash; improves SHAP, LIME, and
-                  DiCE quality</label
+                  DiCE quality. For Code Vulnerability models, upload the
+                  labeled reference CSV here instead (skip this if the model
+                  was already registered with one in the Model Library).</label
                 >
                 <div
                   class="upload-zone"
@@ -753,6 +755,11 @@
                 <div class="sec-num">3</div>
                 <span class="sec-title">Input Features (JSON)</span>
               </div>
+              <p class="upload-hint" style="margin: -0.25rem 0 0.5rem">
+                For Code Vulnerability models, use
+                <code>{"code": "&lt;source snippet&gt;"}</code> instead of a
+                feature dict.
+              </p>
 
               <textarea
                 class="field-input json-area"
