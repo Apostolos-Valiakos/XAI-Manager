@@ -13,7 +13,7 @@ class Config:
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "jwt-dev-secret-xai-manager-2025-change-me")
 
     SQLALCHEMY_DATABASE_URI = os.getenv(
-        "DATABASE_URL", "postgresql://postgres:pass@localhost:5432/XAI"
+        "DATABASE_URL", "postgresql+psycopg2://postgres:pass@localhost:5432/XAI"
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 

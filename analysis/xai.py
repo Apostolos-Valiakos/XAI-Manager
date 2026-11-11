@@ -26,6 +26,8 @@ from .baseline_comparator import compare_to_baseline
 from .llm_advisor import suggest_algorithms, analyze_anomaly, analyze_pdp, analyze_code_vulnerability
 from .code_vuln.reference_store import build_or_load_reference
 from .code_vuln.predictor import predict as predict_code_vulnerability
+from .code_vuln.remote_predictor import predict_remote
+from .url_safety import is_safe_url
 from .xai_algos.shap_exp import ShapExplainer
 from .xai_algos.lime_exp import LimeExplainer
 from .xai_algos.dice_exp import DiceExplainer
@@ -184,7 +186,51 @@ def _run_code_vuln_task(model_path, features, output_dir, report_id, bg_path, us
     )
 
     prediction = predict_code_vulnerability(code, reference)
+    return _finalize_code_vuln_report(
+        code, prediction, output_dir, report_id, user_id, model_kind="code_vulnerability"
+    )
 
+
+def _run_remote_code_vuln_task(remote_config, features, output_dir, report_id, user_id):
+    """
+    Prediction pipeline for a code-vulnerability model hosted as a live HTTP
+    endpoint instead of a local embeddings matrix. Same input contract and
+    report shape as _run_code_vuln_task — only how the prediction itself is
+    obtained differs.
+    """
+    code = features.get("code")
+    if not code or not isinstance(code, str):
+        raise ValueError(
+            "Code-vulnerability models require a 'code' string field "
+            '(e.g. {"code": "def foo(): ..."}), not a flat feature dict.'
+        )
+
+    endpoint_url = remote_config["endpoint_url"]
+    # Re-validate right before the call, not just at Model Library registration
+    # time — DNS can change in between, and this is an outbound call carrying
+    # the user's source code to a third-party host.
+    safe, reason = is_safe_url(endpoint_url)
+    if not safe:
+        raise ValueError(f"Registered endpoint URL is no longer safe to call: {reason}")
+
+    prediction = predict_remote(
+        code,
+        endpoint_url,
+        auth_header_name=remote_config.get("auth_header_name"),
+        auth_header_value=remote_config.get("auth_header_value"),
+    )
+    return _finalize_code_vuln_report(
+        code, prediction, output_dir, report_id, user_id, model_kind="code_vulnerability_remote"
+    )
+
+
+def _finalize_code_vuln_report(code, prediction, output_dir, report_id, user_id, model_kind):
+    """
+    Shared tail end of both code-vulnerability pipelines (local CodeBERT k-NN
+    and remote endpoint): narrative, PDF/JSON report files, and the Report
+    DB row. `prediction` must already be normalized to the shape produced by
+    code_vuln.predictor.predict() / code_vuln.remote_predictor.predict_remote().
+    """
     try:
         narrative = analyze_code_vulnerability(code, prediction)
     except Exception:
@@ -196,10 +242,15 @@ def _run_code_vuln_task(model_path, features, output_dir, report_id, bg_path, us
         top = prediction["neighbors"][0] if prediction["neighbors"] else None
         narrative = (
             f"Predicted base severity: {prediction['predicted_base_severity']} "
-            f"(score {prediction['severity_score']['average']}/10, "
-            f"based on the {prediction['k']} most similar historical fixes "
-            f"out of {prediction['reference_set_size']} in the reference set)."
+            f"(score {prediction['severity_score']['average']}/10"
         )
+        if prediction.get("reference_set_size") is not None:
+            narrative += (
+                f", based on the {prediction['k']} most similar historical fixes "
+                f"out of {prediction['reference_set_size']} in the reference set)."
+            )
+        else:
+            narrative += f", based on the {prediction['k']} most similar historical fixes)."
         if top:
             narrative += (
                 f" Closest match: {top['cve_id']} ({top['cwe_id']}: {top['cwe_name']}), "
@@ -213,7 +264,7 @@ def _run_code_vuln_task(model_path, features, output_dir, report_id, bg_path, us
 
     report_payload = {
         "reportId": report_id,
-        "model_kind": "code_vulnerability",
+        "model_kind": model_kind,
         "input_code": code,
         "prediction": prediction,
         "narrative": narrative,
@@ -233,7 +284,7 @@ def _run_code_vuln_task(model_path, features, output_dir, report_id, bg_path, us
     try:
         db_report = Report(
             id=report_id,
-            kind="code_vulnerability",
+            kind=model_kind,
             total_risk=total_risk,
             risk_class=prediction["predicted_base_severity"],
             cve_id=top_neighbor.get("cve_id"),
@@ -255,11 +306,26 @@ def _run_code_vuln_task(model_path, features, output_dir, report_id, bg_path, us
 
 
 def run_agnostic_xai_task(
-    model_path, features, output_dir_str, report_id, bg_path, user_id
+    model_path, features, output_dir_str, report_id, bg_path, user_id,
+    remote_config=None, cleanup=True,
 ):
+    """
+    `cleanup` controls whether model_path/bg_path get deleted afterward.
+    Default True matches the original behavior for per-request uploads
+    (throwaway files under uploads/). Callers resolving a *registered*
+    Model Library entry directly (model_path pointing at models/<file>
+    instead of a fresh upload) MUST pass cleanup=False — otherwise the
+    permanent library file gets deleted after its first use.
+    """
     output_dir = Path(output_dir_str)
     is_nn = False
     is_classifier = False
+
+    # A remote-endpoint model has no local file at all — model_path is None
+    # and remote_config carries the endpoint URL/auth instead. Branch before
+    # any file-loading logic runs.
+    if remote_config is not None:
+        return _run_remote_code_vuln_task(remote_config, features, output_dir, report_id, user_id)
 
     try:
         # --- STEP 1: Load Model ---
@@ -540,7 +606,9 @@ def run_agnostic_xai_task(
         }
 
     finally:
-        # Always clean up uploaded temp files
-        Path(model_path).unlink(missing_ok=True)
-        if bg_path:
-            Path(bg_path).unlink(missing_ok=True)
+        # Clean up throwaway per-request uploads only — never a permanent
+        # Model Library file resolved directly via model_ref (cleanup=False).
+        if cleanup:
+            Path(model_path).unlink(missing_ok=True)
+            if bg_path:
+                Path(bg_path).unlink(missing_ok=True)

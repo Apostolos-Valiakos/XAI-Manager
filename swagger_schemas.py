@@ -40,12 +40,29 @@ class GenerateReportForm(BaseModel):
         None,
         description="Public HTTPS URL pointing to a .pkl or .h5 model. Required when model_file is not uploaded.",
     )
+    model_ref: Optional[str] = Field(
+        None,
+        description=(
+            "Ref of a model already registered in the Model Library (see GET "
+            "/api/v1/model-library). Reuses it directly instead of uploading/downloading "
+            "a file — the only option for code_vulnerability_remote models, which have "
+            "no file at all. Takes priority over model_file/model_url when provided."
+        ),
+    )
     bg_file: Optional[bytes] = Field(
         None,
         description=(
             "Background reference CSV containing representative training rows. "
             "Required when any input feature has a non-numeric string value (categorical). "
             "Also enables DiCE counterfactual explanations."
+        ),
+    )
+    auth_header_value: Optional[str] = Field(
+        None,
+        description=(
+            "Credential value for the registered model_ref's auth_header_name (e.g. a "
+            "bearer token), only if that model was registered with one. Never persisted "
+            "— read fresh from this request and forwarded directly to the endpoint call."
         ),
     )
 
@@ -62,15 +79,17 @@ class ModelUploadForm(BaseModel):
     model_kind: Optional[str] = Field(
         "tabular",
         description=(
-            "'tabular' (default; sklearn/Keras estimator) or 'code_vulnerability' "
-            "(a raw CodeBERT embeddings matrix used for k-NN prediction over source code)."
+            "'tabular' (default; sklearn/Keras estimator), 'code_vulnerability' (a raw "
+            "CodeBERT embeddings matrix used for local k-NN prediction over source code), "
+            "or 'code_vulnerability_remote' (the same task, but served by a live HTTP "
+            "prediction endpoint instead of a local file — no model_file at all)."
         ),
     )
     # Optional[bytes] so Pydantic doesn't reject the raw FileStorage object at
     # validation time. The actual file is read from request.files in the handler.
     model_file: Optional[bytes] = Field(
         None,
-        description="Trained model binary (.pkl or .h5).",
+        description="Trained model binary (.pkl or .h5). Not used for model_kind='code_vulnerability_remote'.",
     )
     reference_csv: Optional[bytes] = Field(
         None,
@@ -78,6 +97,23 @@ class ModelUploadForm(BaseModel):
             "Required when model_kind is 'code_vulnerability'. Labeled CSV with a "
             "METHOD_CHANGE_code column plus CVE/CWE/CVSS columns, used to build the "
             "nearest-neighbor reference database."
+        ),
+    )
+    endpoint_url: Optional[str] = Field(
+        None,
+        description=(
+            "Required when model_kind is 'code_vulnerability_remote'. HTTPS URL of a live "
+            "prediction endpoint accepting POST {\"code\": \"...\"} and returning the same "
+            "k-NN CVSS response shape as the local code-vulnerability pipeline."
+        ),
+    )
+    auth_header_name: Optional[str] = Field(
+        None,
+        description=(
+            "Optional, code_vulnerability_remote only. Name of the header the endpoint "
+            "expects for auth (e.g. 'Authorization'). Only the NAME is stored here — the "
+            "secret value is supplied fresh per report request via auth_header_value, "
+            "never persisted to this model's metadata."
         ),
     )
 
@@ -116,8 +152,28 @@ class TaskStatusResponse(BaseModel):
 class ModelUploadResponse(BaseModel):
     status:     str = Field(..., description="'success'")
     model_name: str = Field(..., description="Display name as provided by the user")
-    filename:   str = Field(..., description="Sanitised filename saved under models/")
-    kind:       Optional[str] = Field(None, description="'tabular' or 'code_vulnerability'")
+    filename:   Optional[str] = Field(None, description="Sanitised filename saved under models/ — None for code_vulnerability_remote")
+    ref:        Optional[str] = Field(None, description="Stable ref to pass as model_ref on POST /api/v1/generate-report")
+    kind:       Optional[str] = Field(None, description="'tabular', 'code_vulnerability', or 'code_vulnerability_remote'")
+
+
+class ModelLibraryEntry(BaseModel):
+    ref:         str = Field(..., description="Pass as model_ref on POST /api/v1/generate-report")
+    name:        Optional[str] = None
+    kind:        str = Field(..., description="'tabular', 'code_vulnerability', or 'code_vulnerability_remote'")
+    description: Optional[str] = ""
+    auth_header_name: Optional[str] = Field(
+        None,
+        description=(
+            "code_vulnerability_remote only. Name of the header this model expects a "
+            "credential in, if any — NOT the secret itself. When set, the client should "
+            "prompt for a value and send it as auth_header_value on generate-report."
+        ),
+    )
+
+
+class ModelLibraryListResponse(BaseModel):
+    models: list[ModelLibraryEntry]
 
 
 class ErrorResponse(BaseModel):

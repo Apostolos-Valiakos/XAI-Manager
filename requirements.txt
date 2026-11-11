@@ -1,6 +1,11 @@
 Flask>=3.0,<4.0
 flask-openapi3>=3.1,<4.0
 Flask-SQLAlchemy>=3.1,<4.0
+# Pinned below 2.1: SQLAlchemy 2.1 changed the default PostgreSQL driver for a
+# bare postgresql:// URL away from psycopg2 (which we actually install) toward
+# psycopg v3 (which we don't) — breaks db.init_app() with a ModuleNotFoundError
+# on any environment that resolves this unpinned transitive dep past 2.0.x.
+SQLAlchemy>=2.0,<2.1
 Flask-Migrate>=4.0,<5.0
 Flask-Login>=0.6,<1.0
 Flask-JWT-Extended>=4.6,<5.0

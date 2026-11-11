@@ -48,6 +48,7 @@ from models import db, User, Report
 from analysis.xai import run_agnostic_xai_task
 from analysis.model_inspector import inspect_model
 from analysis.baseline_comparator import save_baseline
+from analysis.url_safety import is_safe_url
 from swagger_schemas import (
     tag_reports,
     tag_models,
@@ -59,6 +60,7 @@ from swagger_schemas import (
     GenerateReportResponse,
     TaskStatusResponse,
     ModelUploadResponse,
+    ModelLibraryListResponse,
     ErrorResponse,
     HealthResponse,
 )
@@ -103,7 +105,17 @@ MODELS_CODE_VULN_DATA_FOLDER = MODELS_FOLDER / "code_vuln_data"
 MODELS_CODE_VULN_DATA_FOLDER.mkdir(exist_ok=True)
 
 ALLOWED_MODEL_EXTENSIONS = {".pkl", ".h5"}
-ALLOWED_MODEL_KINDS = {"tabular", "code_vulnerability"}
+ALLOWED_MODEL_KINDS = {"tabular", "code_vulnerability", "code_vulnerability_remote"}
+
+
+def _load_library_meta(ref: str) -> dict | None:
+    """Reads models/meta/<ref>.meta.json, or None if it doesn't exist."""
+    safe_ref = secure_filename(ref)
+    meta_path = MODELS_META_FOLDER / f"{safe_ref}.meta.json"
+    if not meta_path.exists():
+        return None
+    with open(meta_path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 # === Celery Factory ===
@@ -136,43 +148,20 @@ def load_user(user_id):
 
 # === Celery Task ===
 @celery.task
-def xai_task(model_path, features, output_dir_str, report_id, bg_path, user_id):
+def xai_task(
+    model_path, features, output_dir_str, report_id, bg_path, user_id,
+    remote_config=None, cleanup=True,
+):
     return run_agnostic_xai_task(
-        model_path, features, output_dir_str, report_id, bg_path, user_id
+        model_path, features, output_dir_str, report_id, bg_path, user_id,
+        remote_config=remote_config, cleanup=cleanup,
     )
 
 
 # === Helpers ===
 
 
-def _is_safe_url(url: str):
-    """Returns (True, None) or (False, reason). Rejects private/loopback addresses."""
-    try:
-        parsed = urlparse(url)
-    except Exception:
-        return False, "Malformed URL"
-
-    if parsed.scheme not in ("http", "https"):
-        return False, "URL scheme must be http or https"
-
-    hostname = parsed.hostname
-    if not hostname:
-        return False, "URL has no hostname"
-
-    try:
-        ip_str = socket.gethostbyname(hostname)
-        addr = ipaddress.ip_address(ip_str)
-        if (
-            addr.is_private
-            or addr.is_loopback
-            or addr.is_link_local
-            or addr.is_reserved
-        ):
-            return False, "URL resolves to a restricted internal address"
-    except socket.gaierror:
-        return False, f"Could not resolve hostname: {hostname}"
-
-    return True, None
+_is_safe_url = is_safe_url  # kept as a module-level name; logic now in analysis/url_safety.py
 
 
 # === Protect API docs (login_required) ===
@@ -325,19 +314,54 @@ def generate_report(form: GenerateReportForm):
     if not isinstance(features, dict) or not features:
         return jsonify({"error": "'features' must be a non-empty JSON object"}), 400
 
+    model_ref = request.form.get("model_ref")
     model_url = request.form.get("model_url")
     model_file = request.files.get("model_file")
     bg_file = request.files.get("bg_file")
+    # Never persisted — read fresh from this request only, forwarded straight
+    # into the task args and discarded once the report is generated.
+    auth_header_value = request.form.get("auth_header_value") or None
 
     report_id = (
         f"XAIR-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
     )
     model_path = None
     bg_path = None
+    remote_config = None
+    # False only when model_path is pointed directly at a permanent Model
+    # Library file (via model_ref) rather than a throwaway per-request upload.
+    cleanup = True
 
     try:
         # --- Process Model Source ---
-        if model_url and model_url.strip():
+        if model_ref and model_ref.strip():
+            meta = _load_library_meta(model_ref.strip())
+            if not meta:
+                return jsonify({"error": f"No registered model found for ref '{model_ref}'"}), 400
+
+            kind = meta.get("kind", "tabular")
+            if kind == "code_vulnerability_remote":
+                endpoint_url = meta.get("endpoint_url")
+                safe, err = _is_safe_url(endpoint_url)
+                if not safe:
+                    return jsonify({"error": f"Registered endpoint URL is unsafe: {err}"}), 400
+                remote_config = {
+                    "endpoint_url": endpoint_url,
+                    "auth_header_name": meta.get("auth_header_name"),
+                    "auth_header_value": auth_header_value,
+                }
+            else:
+                filename = meta.get("filename")
+                candidate = MODELS_FOLDER / filename if filename else None
+                if not candidate or not candidate.exists():
+                    return (
+                        jsonify({"error": f"Registered model file for '{model_ref}' is missing on disk"}),
+                        400,
+                    )
+                model_path = candidate
+                cleanup = False  # permanent library file — never delete it
+
+        elif model_url and model_url.strip():
             safe, err = _is_safe_url(model_url)
             if not safe:
                 return jsonify({"error": f"Invalid model URL: {err}"}), 400
@@ -364,7 +388,10 @@ def generate_report(form: GenerateReportForm):
             model_file.save(model_path)
 
         else:
-            return jsonify({"error": "A model file or URL is required"}), 400
+            return (
+                jsonify({"error": "A model file, model URL, or registered model_ref is required"}),
+                400,
+            )
 
         # --- Process Background CSV ---
         if bg_file and bg_file.filename != "":
@@ -374,12 +401,14 @@ def generate_report(form: GenerateReportForm):
         # --- Dispatch XAI Task ---
         if app.config.get("CELERY_TASK_ALWAYS_EAGER"):
             result = run_agnostic_xai_task(
-                str(model_path),
+                str(model_path) if model_path else None,
                 features,
                 str(OUTPUT_DIR),
                 report_id,
                 str(bg_path) if bg_path else None,
                 current_user.id,
+                remote_config=remote_config,
+                cleanup=cleanup,
             )
             return (
                 jsonify(
@@ -389,12 +418,14 @@ def generate_report(form: GenerateReportForm):
             )
 
         task = xai_task.delay(
-            str(model_path),
+            str(model_path) if model_path else None,
             features,
             str(OUTPUT_DIR),
             report_id,
             str(bg_path) if bg_path else None,
             current_user.id,
+            remote_config,
+            cleanup,
         )
         return (
             jsonify({"status": "processing", "reportId": report_id, "taskId": task.id}),
@@ -403,7 +434,7 @@ def generate_report(form: GenerateReportForm):
 
     except Exception as e:
         logger.exception("Report generation failed for %s", report_id)
-        if model_path and Path(model_path).exists():
+        if cleanup and model_path and Path(model_path).exists():
             Path(model_path).unlink(missing_ok=True)
         if bg_path and Path(bg_path).exists():
             Path(bg_path).unlink(missing_ok=True)
@@ -464,6 +495,56 @@ def upload_model_to_library(form: ModelUploadForm):
             400,
         )
 
+    slug = re.sub(r"[^\w\s-]", "", model_name.lower())
+    slug = re.sub(r"[\s-]+", "_", slug).strip("_") or uuid.uuid4().hex[:8]
+
+    # --- code_vulnerability_remote: no file at all, just an endpoint contract ---
+    if model_kind == "code_vulnerability_remote":
+        endpoint_url = request.form.get("endpoint_url", "").strip()
+        if not endpoint_url:
+            return jsonify({"error": "endpoint_url is required for code_vulnerability_remote models"}), 400
+        safe, err = _is_safe_url(endpoint_url)
+        if not safe:
+            return jsonify({"error": f"Invalid endpoint_url: {err}"}), 400
+
+        # Only the header NAME is persisted (e.g. "Authorization") — never a
+        # secret value. The actual credential is supplied fresh per report
+        # request and never written to disk.
+        auth_header_name = request.form.get("auth_header_name", "").strip() or None
+
+        if (MODELS_META_FOLDER / f"{slug}.meta.json").exists():
+            slug = f"{slug}_{uuid.uuid4().hex[:6]}"
+
+        meta = {
+            "name": model_name,
+            "description": description,
+            "filename": None,
+            "kind": model_kind,
+            "endpoint_url": endpoint_url,
+            "auth_header_name": auth_header_name,
+            "uploaded_by": current_user.username,
+            "uploaded_at": datetime.now().isoformat(),
+        }
+        with open(MODELS_META_FOLDER / f"{slug}.meta.json", "w") as f:
+            json.dump(meta, f, indent=2)
+
+        logger.info(
+            "Remote model '%s' registered (ref=%s, endpoint=%s) by user %s",
+            model_name, slug, endpoint_url, current_user.username,
+        )
+        return (
+            jsonify(
+                {
+                    "status": "success",
+                    "model_name": model_name,
+                    "ref": slug,
+                    "kind": model_kind,
+                    "inspection": {"model_type": "Remote endpoint (no local inspection)"},
+                }
+            ),
+            200,
+        )
+
     if not model_file or model_file.filename == "":
         return jsonify({"error": "A model file is required"}), 400
 
@@ -494,8 +575,6 @@ def upload_model_to_library(form: ModelUploadForm):
         if ref_ext != ".csv":
             return jsonify({"error": "reference_csv must be a .csv file"}), 400
 
-    slug = re.sub(r"[^\w\s-]", "", model_name.lower())
-    slug = re.sub(r"[\s-]+", "_", slug).strip("_") or uuid.uuid4().hex[:8]
     filename = f"{slug}{ext}"
     if (MODELS_FOLDER / filename).exists():
         filename = f"{slug}_{uuid.uuid4().hex[:6]}{ext}"
@@ -536,12 +615,46 @@ def upload_model_to_library(form: ModelUploadForm):
                 "status": "success",
                 "model_name": model_name,
                 "filename": filename,
+                "ref": slug,
                 "kind": model_kind,
                 "inspection": inspection,
             }
         ),
         200,
     )
+
+
+@app.get(
+    "/api/v1/model-library",
+    tags=[tag_models],
+    responses={"200": ModelLibraryListResponse},
+    summary="List registered models",
+    description=(
+        "Lists every model registered in the Model Library (ref, name, kind, description). "
+        "`ref` is what POST /api/v1/generate-report accepts as `model_ref` to reuse this "
+        "model without re-uploading a file — required for code_vulnerability_remote models, "
+        "since they have no file to re-upload in the first place."
+    ),
+)
+def list_library_models():
+    verify_jwt_in_request()
+    entries = []
+    for meta_path in sorted(MODELS_META_FOLDER.glob("*.meta.json")):
+        try:
+            with open(meta_path, encoding="utf-8") as f:
+                meta = json.load(f)
+        except Exception:
+            continue
+        entries.append(
+            {
+                "ref": meta_path.stem.removesuffix(".meta"),
+                "name": meta.get("name"),
+                "kind": meta.get("kind", "tabular"),
+                "description": meta.get("description", ""),
+                "auth_header_name": meta.get("auth_header_name"),
+            }
+        )
+    return jsonify({"models": entries}), 200
 
 
 @app.post(

@@ -665,16 +665,19 @@
               <option value="code_vulnerability">
                 Code Vulnerability (CodeBERT embeddings + k-NN)
               </option>
+              <option value="code_vulnerability_remote">
+                Code Vulnerability — Remote Endpoint
+              </option>
             </select>
-            <div class="drop-hint" style="margin-top: 0.35rem">
+            <div class="drop-hint" style="margin-top: 0.35rem" id="modelKindHint">
               Code Vulnerability models take raw source code as input and
               predict CVSS metrics from the most similar historical CVE
               fixes — no SHAP/LIME is run for this kind.
             </div>
           </div>
 
-          <!-- File drop zone -->
-          <div style="margin-bottom: 1.5rem">
+          <!-- File drop zone (tabular / code_vulnerability) -->
+          <div style="margin-bottom: 1.5rem" id="modelFileField">
             <label class="field-label"
               >Model File <span class="req">*</span></label
             >
@@ -697,6 +700,41 @@
                 class="drop-chosen"
                 id="chosenFile"
               ></div>
+            </div>
+          </div>
+
+          <!-- Endpoint URL + auth header name (code_vulnerability_remote only) -->
+          <div
+            id="remoteEndpointFields"
+            style="margin-bottom: 1.5rem; display: none"
+          >
+            <label class="field-label"
+              >Endpoint URL <span class="req">*</span></label
+            >
+            <input
+              id="endpointUrl"
+              class="field-input"
+              type="url"
+              placeholder="https://your-host/path/predict"
+            />
+            <div class="drop-hint" style="margin: 0.35rem 0 1rem">
+              Must accept POST {"code": "..."} and return the same CVSS k-NN
+              response shape as the local pipeline.
+            </div>
+            <label class="field-label"
+              >Auth Header Name
+              <span style="color: #94a3b8; font-weight: 400">(optional)</span>
+            </label>
+            <input
+              id="authHeaderName"
+              class="field-input"
+              type="text"
+              placeholder="e.g. Authorization"
+            />
+            <div class="drop-hint" style="margin-top: 0.35rem">
+              Only the header NAME is saved here. If set, you'll be asked
+              for the actual credential value each time you generate a
+              report with this model — it is never stored.
             </div>
           </div>
 
@@ -823,13 +861,37 @@
       const refDropZone = document.getElementById("refDropZone");
       const refFileInput = document.getElementById("referenceCsvFile");
       const chosenRefLbl = document.getElementById("chosenRefFile");
+      const modelFileField = document.getElementById("modelFileField");
+      const remoteEndpointFields = document.getElementById("remoteEndpointFields");
+      const endpointUrlInput = document.getElementById("endpointUrl");
+      const authHeaderNameInput = document.getElementById("authHeaderName");
+      const modelKindHint = document.getElementById("modelKindHint");
+
+      const _KIND_HINTS = {
+        tabular:
+          "A standard scikit-learn or Keras estimator. SHAP, LIME, DiCE, Anchors, " +
+          "and Integrated Gradients run against it as applicable.",
+        code_vulnerability:
+          "Code Vulnerability models take raw source code as input and predict " +
+          "CVSS metrics from the most similar historical CVE fixes — no SHAP/LIME " +
+          "is run for this kind.",
+        code_vulnerability_remote:
+          "Same task as Code Vulnerability, but served by a live HTTP endpoint " +
+          "instead of a local file — no model file to upload here.",
+      };
 
       function isCodeVulnKind() {
         return modelKindSelect.value === "code_vulnerability";
       }
+      function isRemoteKind() {
+        return modelKindSelect.value === "code_vulnerability_remote";
+      }
 
       modelKindSelect.addEventListener("change", () => {
         referenceCsvField.style.display = isCodeVulnKind() ? "block" : "none";
+        modelFileField.style.display = isRemoteKind() ? "none" : "block";
+        remoteEndpointFields.style.display = isRemoteKind() ? "block" : "none";
+        modelKindHint.textContent = _KIND_HINTS[modelKindSelect.value] || "";
       });
 
       refDropZone.addEventListener("dragover", (e) => {
@@ -1096,16 +1158,28 @@
         const file = fileInput.files[0];
         const kind = modelKindSelect.value;
         const refFile = refFileInput.files[0];
+        const endpointUrl = endpointUrlInput.value.trim();
+        const authHeaderName = authHeaderNameInput.value.trim();
 
         if (!name) return showFeedback("error", "Please enter a model name.");
-        if (!file) return showFeedback("error", "Please select a model file.");
 
-        const ext = file.name.split(".").pop().toLowerCase();
-        if (!["pkl", "h5"].includes(ext))
-          return showFeedback(
-            "error",
-            "Only .pkl and .h5 files are supported.",
-          );
+        if (isRemoteKind()) {
+          if (!endpointUrl)
+            return showFeedback("error", "Please enter the endpoint URL.");
+          try {
+            new URL(endpointUrl);
+          } catch {
+            return showFeedback("error", "Endpoint URL is not a valid URL.");
+          }
+        } else {
+          if (!file) return showFeedback("error", "Please select a model file.");
+          const ext = file.name.split(".").pop().toLowerCase();
+          if (!["pkl", "h5"].includes(ext))
+            return showFeedback(
+              "error",
+              "Only .pkl and .h5 files are supported.",
+            );
+        }
 
         if (isCodeVulnKind()) {
           if (!refFile)
@@ -1121,7 +1195,12 @@
         fd.append("model_name", name);
         fd.append("description", desc);
         fd.append("model_kind", kind);
-        fd.append("model_file", file);
+        if (isRemoteKind()) {
+          fd.append("endpoint_url", endpointUrl);
+          if (authHeaderName) fd.append("auth_header_name", authHeaderName);
+        } else {
+          fd.append("model_file", file);
+        }
         if (isCodeVulnKind()) fd.append("reference_csv", refFile);
 
         const csrfCookie = document.cookie
@@ -1149,11 +1228,14 @@
               "success",
               `Model "${data.model_name}" saved successfully.`,
             );
-            _uploadedFilename = data.filename;
+            _uploadedFilename = data.filename || null;
             form.reset();
             chosenLbl.style.display = "none";
             chosenRefLbl.style.display = "none";
             referenceCsvField.style.display = "none";
+            modelFileField.style.display = "block";
+            remoteEndpointFields.style.display = "none";
+            modelKindHint.textContent = _KIND_HINTS.tabular;
             if (data.inspection) renderInspection(data.inspection);
           } else {
             showFeedback("error", data.error || "Upload failed.");

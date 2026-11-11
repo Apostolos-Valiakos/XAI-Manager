@@ -672,6 +672,28 @@
               </div>
 
               <div style="margin-bottom: 0.75rem">
+                <label class="field-label">Registered model (Model Library)</label>
+                <select class="field-input" id="modelRefSelect">
+                  <option value="">— none, use URL/file below —</option>
+                </select>
+                <div
+                  class="upload-hint"
+                  id="modelRefAuthField"
+                  style="margin-top: 0.5rem; display: none"
+                >
+                  <label class="field-label">Auth header value (optional)</label>
+                  <input
+                    class="field-input"
+                    type="password"
+                    id="authHeaderValue"
+                    placeholder="Credential for this request only — never stored"
+                  />
+                </div>
+              </div>
+
+              <div class="or-divider" id="modelSourceDivider">OR</div>
+
+              <div id="modelUrlField" style="margin-bottom: 0.75rem">
                 <label class="field-label"
                   >URL to model file (.pkl or .h5)</label
                 >
@@ -684,9 +706,9 @@
                 />
               </div>
 
-              <div class="or-divider">OR</div>
+              <div class="or-divider" id="modelUrlFileDivider">OR</div>
 
-              <div>
+              <div id="modelFileField">
                 <label class="field-label">Upload model file</label>
                 <div
                   class="upload-zone"
@@ -957,6 +979,42 @@
       wireFile("modelFile", "modelName");
       wireFile("bgFile", "bgName");
 
+      // ── Registered model (Model Library) dropdown ──────────────────────────
+      const modelRefSelect = document.getElementById("modelRefSelect");
+      const modelRefAuthField = document.getElementById("modelRefAuthField");
+      const modelUrlField = document.getElementById("modelUrlField");
+      const modelFileField = document.getElementById("modelFileField");
+      const modelSourceDivider = document.getElementById("modelSourceDivider");
+      const modelUrlFileDivider = document.getElementById("modelUrlFileDivider");
+      let _libraryModels = [];
+
+      fetch("/api/v1/model-library")
+        .then((r) => (r.ok ? r.json() : { models: [] }))
+        .then((data) => {
+          _libraryModels = data.models || [];
+          for (const m of _libraryModels) {
+            const opt = document.createElement("option");
+            opt.value = m.ref;
+            opt.textContent = `${m.name} (${m.kind})`;
+            modelRefSelect.appendChild(opt);
+          }
+        })
+        .catch(() => {
+          /* Library listing is a convenience; URL/file upload still works without it. */
+        });
+
+      modelRefSelect.addEventListener("change", () => {
+        const selected = _libraryModels.find((m) => m.ref === modelRefSelect.value);
+        const usingRef = !!modelRefSelect.value;
+
+        modelUrlField.style.display = usingRef ? "none" : "block";
+        modelFileField.style.display = usingRef ? "none" : "block";
+        modelSourceDivider.style.display = usingRef ? "none" : "block";
+        modelUrlFileDivider.style.display = usingRef ? "none" : "block";
+        modelRefAuthField.style.display =
+          usingRef && selected && selected.auth_header_name ? "block" : "none";
+      });
+
       // ── Button helpers ───────────────────────────────────────────────────────
       const $btn = () => document.getElementById("submitBtn");
       function resetBtn() {
@@ -986,11 +1044,19 @@
 
           const fd = new FormData();
           fd.append("json", document.getElementById("jsonInput").value);
-          const mf = document.getElementById("modelFile").files[0];
-          const mu = document.getElementById("modelUrl").value.trim();
+          const modelRef = modelRefSelect.value;
           const bg = document.getElementById("bgFile").files[0];
-          if (mf) fd.append("model_file", mf);
-          if (mu) fd.append("model_url", mu);
+
+          if (modelRef) {
+            fd.append("model_ref", modelRef);
+            const authVal = document.getElementById("authHeaderValue").value;
+            if (authVal) fd.append("auth_header_value", authVal);
+          } else {
+            const mf = document.getElementById("modelFile").files[0];
+            const mu = document.getElementById("modelUrl").value.trim();
+            if (mf) fd.append("model_file", mf);
+            if (mu) fd.append("model_url", mu);
+          }
           if (bg) fd.append("bg_file", bg);
 
           $btn().disabled = true;
