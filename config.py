@@ -26,7 +26,12 @@ class Config:
     # JWT stored in cookies with CSRF protection
     JWT_TOKEN_LOCATION = ["cookies"]
     JWT_COOKIE_CSRF_PROTECT = True
-    JWT_COOKIE_SECURE = False  # Set True in production behind HTTPS
+    # Send the JWT cookie over HTTPS only: set COOKIE_SECURE=true behind HTTPS
+    # (as on the XTRUST-6G cluster). Off by default for http://localhost.
+    COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+    JWT_COOKIE_SECURE = COOKIE_SECURE
+    SESSION_COOKIE_SECURE = COOKIE_SECURE
+    REMEMBER_COOKIE_SECURE = COOKIE_SECURE
 
     # Celery: defaults to in-memory synchronous execution for local dev.
     # Set CELERY_BROKER_URL=redis://... in the environment to enable real async workers.

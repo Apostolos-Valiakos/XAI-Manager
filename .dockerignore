@@ -1,0 +1,28 @@
+# Keep the image to the application code. It is pushed to a public registry,
+# so nothing private or local belongs in it.
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Virtual environments (the image builds its own in /opt/venv)
+venv/
+.venv/
+activate/
+
+# Runtime data: models are uploaded through the UI; uploads and reports
+# are written at run time (a volume in Kubernetes)
+models/
+uploads/
+reports/
+
+# Git, editors, caches
+.git/
+.gitignore
+.claude/
+.vscode/
+.idea/
+__pycache__/
+*.py[cod]
+*.log
