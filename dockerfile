@@ -9,8 +9,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-# Create and activate a virtual environment to isolate app deps from the base image
-RUN python3 -m venv /opt/venv
+# Create and activate a virtual environment for the app's packages. It also
+# sees the base image's own packages, so the TensorFlow already installed
+# there meets the tensorflow requirement instead of being downloaded again;
+# anything the requirements need in another version is installed in the venv.
+RUN python3 -m venv --system-site-packages /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 # CPU-only PyTorch first: the code never uses a GPU, and the default PyPI
