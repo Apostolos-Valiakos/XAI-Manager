@@ -19,7 +19,9 @@ fpdf2>=2.7,<3.0
 jsonschema>=4.0,<5.0
 requests>=2.31,<3.0
 celery>=5.3,<6.0
-redis>=5.0,<6.0
+# Celery's Redis transport (kombu 5.7) needs redis-py 6.4 or later; with an
+# older one the worker stops at startup with a VersionMismatch error.
+redis>=6.4,<9.0
 tensorflow>=2.20,<3.0
 dice-ml>=0.12,<1.0
 lime>=0.2,<1.0
