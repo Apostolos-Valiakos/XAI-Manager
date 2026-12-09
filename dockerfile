@@ -13,6 +13,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
+# CPU-only PyTorch first: the code never uses a GPU, and the default PyPI
+# wheel pulls in several GB of CUDA libraries. The torch requirement in the
+# files below is then already met, so pip keeps this build.
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.2,<3.0"
+
 # Install heavy ML libraries first (cached layer — rarely changes)
 COPY requirements-heavy.txt .
 RUN pip install --no-cache-dir -r requirements-heavy.txt
