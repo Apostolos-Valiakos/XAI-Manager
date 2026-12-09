@@ -20,25 +20,32 @@ CREATE TABLE users (
 -- ========================================
 -- 3. Create Reports Table
 -- ========================================
+-- The schema of models.py, as the migrations leave it at their head
+-- (b7c8d9e0f1a2). The migrations cannot build it from an empty database,
+-- so this file does, and stamps alembic_version for later `flask db upgrade`.
 CREATE TABLE reports (
     id VARCHAR(50) PRIMARY KEY,
-    ip_address VARCHAR(45) NOT NULL,
-    role VARCHAR(100) NOT NULL,
-    role_confidence FLOAT NOT NULL,
-    impact FLOAT NOT NULL,
-    likelihood FLOAT NOT NULL,
-    total_risk FLOAT NOT NULL,
-    risk_class VARCHAR(20) NOT NULL,
-    user_id INTEGER NOT NULL,
-    generated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    kind VARCHAR(30) NOT NULL,
+    ip_address VARCHAR(45),
+    role VARCHAR(100),
+    role_confidence FLOAT,
+    impact FLOAT,
+    likelihood FLOAT,
+    total_risk FLOAT,
+    risk_class VARCHAR(20),
+    cve_id VARCHAR(50),
+    cwe_id VARCHAR(50),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    generated_at TIMESTAMP WITHOUT TIME ZONE,
     json_path VARCHAR(255),
-    pdf_path VARCHAR(255),
-
-    CONSTRAINT fk_user
-        FOREIGN KEY (user_id)
-        REFERENCES users(id)
-        ON DELETE CASCADE
+    pdf_path VARCHAR(255)
 );
+
+DROP TABLE IF EXISTS alembic_version;
+CREATE TABLE alembic_version (
+    version_num VARCHAR(32) NOT NULL PRIMARY KEY
+);
+INSERT INTO alembic_version (version_num) VALUES ('b7c8d9e0f1a2');
 
 -- ========================================
 -- 4. Insert Default Admin User
@@ -50,14 +57,7 @@ INSERT INTO users (username, password) VALUES (
 ) ON CONFLICT (username) DO NOTHING;
 
 -- ========================================
--- 5. Performance Indexes
--- ========================================
-CREATE INDEX IF NOT EXISTS idx_reports_user      ON reports(user_id);
-CREATE INDEX IF NOT EXISTS idx_reports_ip        ON reports(ip_address);
-CREATE INDEX IF NOT EXISTS idx_reports_generated ON reports(generated_at DESC);
-
--- ========================================
--- 6. Verify
+-- 5. Verify
 -- ========================================
 SELECT 'Admin user created!' AS status;
 SELECT id, username FROM users WHERE username = 'admin';
