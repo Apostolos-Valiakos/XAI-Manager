@@ -24,3 +24,6 @@ tensorflow>=2.20,<3.0
 dice-ml>=0.12,<1.0
 lime>=0.2,<1.0
 matplotlib>=3.7,<4.0
+# Jamming CNN (ONNX) model kind: inference + .h5 grid input files
+onnxruntime>=1.20,<2.0
+h5py>=3.10,<4.0

@@ -48,6 +48,14 @@ class LimeExplainer(BaseExplainer):
             if hasattr(input_data, "toarray"):
                 input_data = input_data.toarray()
 
+            # Preprocessing that changes the column count (e.g. a step that
+            # appends extra model inputs) leaves no 1:1 mapping to the feature
+            # names, so explain the whole pipeline in raw input space instead.
+            if bg_data.shape[1] != len(self.feature_names):
+                inner_model = self.model
+                bg_data = self.data_context["encoded_bg_df"].values
+                input_data = self.data_context["encoded_input_df"].values
+
         explainer = lime.lime_tabular.LimeTabularExplainer(
             training_data=bg_data,
             feature_names=self.feature_names,

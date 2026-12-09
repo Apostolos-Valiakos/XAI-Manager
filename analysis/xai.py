@@ -1,6 +1,7 @@
 # analysis/xai.py
 import os
 import json
+import shutil
 import hashlib
 import logging
 import joblib
@@ -20,13 +21,19 @@ warnings.filterwarnings("ignore", message="X does not have valid feature names")
 # Local imports
 from models import db, Report
 from .data_utils import load_and_encode_data
-from .report_generation import generate_pdf_report, generate_code_vuln_pdf_report
+from .report_generation import (
+    generate_pdf_report,
+    generate_code_vuln_pdf_report,
+    generate_jamming_pdf_report,
+)
 from .risk_assessment import calculate_risk_and_class
 from .baseline_comparator import compare_to_baseline
 from .llm_advisor import suggest_algorithms, analyze_anomaly, analyze_pdp, analyze_code_vulnerability
 from .code_vuln.reference_store import build_or_load_reference
 from .code_vuln.predictor import predict as predict_code_vulnerability
 from .code_vuln.remote_predictor import predict_remote
+from .jamming.pipeline import run_jamming_analysis
+from .captions import build_tabular_captions
 from .url_safety import is_safe_url
 from .xai_algos.shap_exp import ShapExplainer
 from .xai_algos.lime_exp import LimeExplainer
@@ -40,6 +47,7 @@ _MODELS_META_FOLDER = Path("models") / "meta"
 _MODELS_BASELINES_FOLDER = Path("models") / "baselines"
 _MODELS_CODE_VULN_DATA_FOLDER = Path("models") / "code_vuln_data"
 _MODELS_CODE_VULN_CACHE_FOLDER = Path("models") / "code_vuln_cache"
+_MODELS_JAMMING_NORM_FOLDER = Path("models") / "jamming_norm"
 
 
 def _sha256_file(path: str) -> str:
@@ -105,6 +113,30 @@ def _consistency_check(
         "lime_top": lime_top,
         "disagreements": [f for f in shap_top if f not in set(lime_top)],
     }
+
+
+def _expected_feature_order(model) -> list[str] | None:
+    """The column order the model was fitted with, if it stored feature names."""
+    try:
+        from sklearn.pipeline import Pipeline
+        candidate = model.steps[0][1] if isinstance(model, Pipeline) else model
+    except ImportError:
+        candidate = model
+    names = getattr(candidate, "feature_names_in_", None)
+    return [str(n) for n in names] if names is not None else None
+
+
+def _align_to_model_order(data_context: dict, order: list[str]) -> None:
+    """
+    Reorder every input/background frame to the model's own column order.
+    Models receive plain arrays (by position), so a JSON with the right names
+    in a different order would otherwise feed values into the wrong inputs.
+    """
+    if data_context["feature_names"] == order:
+        return
+    for key in ("encoded_input_df", "encoded_bg_df", "original_bg_df"):
+        data_context[key] = data_context[key][order]
+    data_context["feature_names"] = list(order)
 
 
 def _check_feature_compatibility(model, feature_names: list[str]):
@@ -290,8 +322,8 @@ def _finalize_code_vuln_report(code, prediction, output_dir, report_id, user_id,
             cve_id=top_neighbor.get("cve_id"),
             cwe_id=top_neighbor.get("cwe_id"),
             user_id=user_id,
-            json_path=json_filename,
-            pdf_path=pdf_filename,
+            json_path=f"{report_id}/{json_filename}",
+            pdf_path=f"{report_id}/{pdf_filename}",
         )
         db.session.add(db_report)
         db.session.commit()
@@ -300,16 +332,146 @@ def _finalize_code_vuln_report(code, prediction, output_dir, report_id, user_id,
         raise
 
     return {
-        "json": f"/reports/{json_filename}",
-        "pdf": f"/reports/{pdf_filename}",
+        "json": f"/reports/{report_id}/{json_filename}",
+        "pdf": f"/reports/{report_id}/{pdf_filename}",
+    }
+
+
+def _run_jamming_task(model_path, features, output_dir, report_id, input_path, user_id):
+    """
+    Batch pipeline for the jamming CNN (ONNX, multi-input). Input is a grid
+    file (.h5 / .npz) rather than a feature dict; `features` only carries
+    optional drilldown options ({"explain_indices": [...], "max_explain": n}).
+    The paired normalisation .npz is resolved from the Model Library entry
+    whose sha256 matches this model file.
+    """
+    if not input_path:
+        raise ValueError(
+            "Jamming CNN models require an input grid file (.h5 or .npz) "
+            "uploaded as 'input_file'."
+        )
+
+    meta = _find_meta_by_hash(_sha256_file(model_path))
+    if not meta or meta.get("kind") != "jamming_cnn" or not meta.get("norm_file"):
+        raise ValueError(
+            "This ONNX model is not registered in the Model Library as a "
+            "'jamming_cnn' model with its normalisation .npz. Register it once "
+            "via the Model Library, then select it (or re-upload the same file)."
+        )
+    norm_path = _MODELS_JAMMING_NORM_FOLDER / meta["norm_file"]
+    if not norm_path.exists():
+        raise ValueError(f"Registered normalisation file '{meta['norm_file']}' is missing on disk")
+
+    analysis = run_jamming_analysis(
+        model_path, str(norm_path), input_path, features, output_dir, report_id
+    )
+
+    # PDF engine wants bare filenames (it resolves them in output_dir);
+    # the JSON client wants reports/<report_id>/-prefixed URLs.
+    pdf_plots = {k: Path(v).name for k, v in analysis["plots"].items()}
+    json_plots = {k: f"reports/{report_id}/{Path(v).name}" for k, v in analysis["plots"].items()}
+    for sample in analysis["samples"]:
+        sample["plots"] = {k: Path(v).name for k, v in sample["plots"].items()}
+
+    json_filename = f"{report_id}.json"
+    pdf_filename = f"{report_id}.pdf"
+
+    generate_jamming_pdf_report(
+        {
+            "reportId": report_id,
+            "model_name": meta.get("name"),
+            "analysis": analysis,
+            "plots": pdf_plots,
+            "captions": analysis["captions"],
+            "narrative": analysis["narrative"],
+        },
+        output_dir / pdf_filename,
+    )
+
+    json_samples = [
+        {**s, "plots": {k: f"reports/{report_id}/{v}" for k, v in s["plots"].items()}}
+        for s in analysis["samples"]
+    ]
+    report_payload = {
+        "reportId": report_id,
+        "model_kind": "jamming_cnn",
+        "model_name": meta.get("name"),
+        "class_names": analysis["class_names"],
+        "source_format": analysis["source_format"],
+        "metrics": analysis["metrics"],
+        "global_shap": analysis["global_shap"],
+        "shap_background": analysis["shap_background"],
+        "samples": json_samples,
+        "plots": json_plots,
+        "plot_captions": analysis["captions"],
+        "xai_rationale": {"narrative": analysis["narrative"]},
+    }
+    with open(output_dir / json_filename, "w", encoding="utf-8") as f:
+        json.dump(report_payload, f, indent=2, ensure_ascii=False)
+
+    # DB summary: risk_class = most frequent predicted class; total_risk = % of
+    # grids predicted as any jamming class (if a "without/no jamming" class exists).
+    dist = analysis["metrics"]["predicted_distribution"]
+    dominant = max(dist, key=dist.get)
+    benign = next(
+        (c for c in analysis["class_names"] if c.lower().startswith(("without", "no "))), None
+    )
+    n = analysis["metrics"]["n_samples"]
+    total_risk = round(100.0 * (n - dist[benign]) / n, 1) if benign and n else None
+
+    try:
+        db_report = Report(
+            id=report_id,
+            kind="jamming_cnn",
+            total_risk=total_risk,
+            risk_class=dominant[:20],
+            user_id=user_id,
+            json_path=f"{report_id}/{json_filename}",
+            pdf_path=f"{report_id}/{pdf_filename}",
+        )
+        db.session.add(db_report)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    return {
+        "json": f"/reports/{report_id}/{json_filename}",
+        "pdf": f"/reports/{report_id}/{pdf_filename}",
     }
 
 
 def run_agnostic_xai_task(
     model_path, features, output_dir_str, report_id, bg_path, user_id,
-    remote_config=None, cleanup=True,
+    remote_config=None, cleanup=True, input_path=None,
 ):
     """
+    Every report is written to its own folder, <output_dir_str>/<report_id>/,
+    holding the JSON, the PDF and all plots. If generation fails, that folder
+    is removed so no half-finished report is left behind.
+    """
+    report_dir = Path(output_dir_str) / report_id
+    report_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        return _run_xai_pipeline(
+            model_path, features, report_dir, report_id, bg_path, user_id,
+            remote_config=remote_config, cleanup=cleanup, input_path=input_path,
+        )
+    except Exception:
+        shutil.rmtree(report_dir, ignore_errors=True)
+        raise
+
+
+def _run_xai_pipeline(
+    model_path, features, output_dir, report_id, bg_path, user_id,
+    remote_config=None, cleanup=True, input_path=None,
+):
+    """
+    `output_dir` is this report's own folder (reports/<report_id>/).
+
+    `input_path` is a per-request data file (.h5/.npz grids) used only by
+    jamming_cnn (ONNX) models; it is always deleted afterward.
+
     `cleanup` controls whether model_path/bg_path get deleted afterward.
     Default True matches the original behavior for per-request uploads
     (throwaway files under uploads/). Callers resolving a *registered*
@@ -317,7 +479,6 @@ def run_agnostic_xai_task(
     instead of a fresh upload) MUST pass cleanup=False — otherwise the
     permanent library file gets deleted after its first use.
     """
-    output_dir = Path(output_dir_str)
     is_nn = False
     is_classifier = False
 
@@ -330,6 +491,10 @@ def run_agnostic_xai_task(
     try:
         # --- STEP 1: Load Model ---
         ext = Path(model_path).suffix.lower()
+        if ext == ".onnx":
+            return _run_jamming_task(
+                model_path, features, output_dir, report_id, input_path, user_id
+            )
         if ext == ".h5":
             from tensorflow.keras.models import load_model
 
@@ -352,10 +517,13 @@ def run_agnostic_xai_task(
         features = {k: v for k, v in features.items() if k not in _NON_FEATURES}
 
         data_context = load_and_encode_data(features, bg_path)
-        prediction_data = data_context["encoded_input_df"].values
-
         if not is_nn:
             _check_feature_compatibility(model, data_context["feature_names"])
+            expected_order = _expected_feature_order(model)
+            if expected_order:
+                _align_to_model_order(data_context, expected_order)
+
+        prediction_data = data_context["encoded_input_df"].values
 
         # --- STEP 3: Run Prediction ---
         if is_nn:
@@ -441,6 +609,8 @@ def run_agnostic_xai_task(
         plots = {}
         weights_dict = {}
         shap_uncertainty = {}
+        shap_values_meta = {}
+        pdp_data = []
 
         for explainer in explainers:
             algo_name = _EXPLAINER_ALGO_NAME.get(
@@ -465,6 +635,8 @@ def run_agnostic_xai_task(
 
                 if "shap_uncertainty" in res:
                     shap_uncertainty = res["shap_uncertainty"]
+                if "base_value" in res:
+                    shap_values_meta = {"base": res["base_value"], "output": res.get("output_value")}
 
             except Exception as e:
                 xai_narrative += (
@@ -479,6 +651,7 @@ def run_agnostic_xai_task(
                 if pdp_result.get("narrative"):
                     xai_narrative += f"\n{pdp_result['narrative']}\n"
                 plots.update(pdp_result.get("plots", {}))
+                pdp_data = pdp_result.get("pdp_data", [])
 
                 try:
                     pdp_llm_text = analyze_pdp(
@@ -527,6 +700,25 @@ def run_agnostic_xai_task(
                 )
                 xai_narrative += f"\n[{flat_neighborhood_warning}]\n"
 
+        # --- STEP 4.8: Plain-language chart captions (templates, no LLM) ---
+        plot_captions = {}
+        try:
+            plot_captions = build_tabular_captions(
+                plots,
+                shap_weights=weights_dict.get("shap"),
+                shap_base=shap_values_meta.get("base"),
+                shap_output=shap_values_meta.get("output"),
+                shap_uncertainty=shap_uncertainty,
+                lime_weights=weights_dict.get("lime"),
+                pdp_data=pdp_data,
+                consistency=consistency_check,
+                is_classifier=is_classifier,
+                pred_val=pred_val,
+                flat_warning=bool(data_context.get("bg_is_synthetic")),
+            )
+        except Exception:
+            logger.warning("Caption generation failed for report %s.", report_id, exc_info=True)
+
         # --- STEP 5: Risk Scoring ---
         impact = features.get("impactValue", 0)
         likelihood = features.get("likelihoodValue", 0)
@@ -544,8 +736,8 @@ def run_agnostic_xai_task(
         # Plain filenames for the PDF generation engine (so it finds them in output_dir)
         pdf_plots = {k: Path(v).name for k, v in plots.items()}
 
-        # Prepend 'reports/' folder directory strictly for the JSON client output
-        json_plots = {k: f"reports/{Path(v).name}" for k, v in plots.items()}
+        # Prefix the report's own folder (reports/<report_id>/) for the JSON client output
+        json_plots = {k: f"reports/{report_id}/{Path(v).name}" for k, v in plots.items()}
 
         # Generate automated PDF summary attachment using clean filenames
         pdf_report_data = {
@@ -558,6 +750,7 @@ def run_agnostic_xai_task(
             "xai_consistency": consistency_check,
             "shap_uncertainty": shap_uncertainty,
             "flat_neighborhood_warning": flat_neighborhood_warning,
+            "plot_captions": plot_captions,
         }
         generate_pdf_report(pdf_report_data, pdf_path)
 
@@ -573,6 +766,7 @@ def run_agnostic_xai_task(
             "xai_consistency": consistency_check,
             "shap_uncertainty": shap_uncertainty,
             "flat_neighborhood_warning": flat_neighborhood_warning,
+            "plot_captions": plot_captions,
         }
 
         # Save out clean JSON block
@@ -591,8 +785,8 @@ def run_agnostic_xai_task(
                 total_risk=total_risk,
                 risk_class=risk_class,
                 user_id=user_id,
-                json_path=json_filename,
-                pdf_path=pdf_filename,
+                json_path=f"{report_id}/{json_filename}",
+                pdf_path=f"{report_id}/{pdf_filename}",
             )
             db.session.add(db_report)
             db.session.commit()
@@ -601,8 +795,8 @@ def run_agnostic_xai_task(
             raise
 
         return {
-            "json": f"/reports/{json_filename}",
-            "pdf": f"/reports/{pdf_filename}",
+            "json": f"/reports/{report_id}/{json_filename}",
+            "pdf": f"/reports/{report_id}/{pdf_filename}",
         }
 
     finally:
@@ -612,3 +806,6 @@ def run_agnostic_xai_task(
             Path(model_path).unlink(missing_ok=True)
             if bg_path:
                 Path(bg_path).unlink(missing_ok=True)
+        # The input grid file is always a per-request upload.
+        if input_path:
+            Path(input_path).unlink(missing_ok=True)

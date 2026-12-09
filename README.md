@@ -145,7 +145,7 @@ XAI manager/
 │   └── index.html                # Main dashboard and report form
 │
 ├── models/                       # Pre-trained example ML models (.pkl, .h5)
-├── reports/                      # Generated report output (JSON + PDF + plots)
+├── reports/                      # Generated reports: one folder per report ID (JSON + PDF + plots)
 ├── uploads/                      # Temporary upload staging (auto-cleaned)
 │
 ├── requirements.txt              # Python dependencies (pinned)
@@ -293,6 +293,24 @@ Click **Generate Report**. The pipeline runs (or queues in the background if Red
 - A **JSON report** with the full narrative, feature weights, and risk summary
 - A **PDF report** with formatted text and embedded visualisation plots
 
+Every chart in the PDF has a two-part caption: **How to read** (what the axes and colours mean) and **What it shows** (the key numbers from this report, in plain language). Captions are built from templates in `analysis/captions.py`, not by an LLM, so they always match the chart. The JSON report carries the same text under `plot_captions` (and `samples[].captions` for Jamming Classifier reports).
+
+### Jamming Classifier (ONNX) models
+
+A 5G NR jamming-classification CNN (e.g. `xtrust_cnn_jamming_classifier.onnx`) runs through its own pipeline in `analysis/jamming/`, not the tabular SHAP/LIME pipeline:
+
+1. **Register it once** in the Model Library with Model Kind **Jamming Classifier**. Upload the `.onnx` together with its normalisation `.npz`, which holds the `mu_*`/`std_*` arrays, `class_names` and the comb/pilot/data symbol indices.
+2. **Generate a report**: select the registered model (or upload the same `.onnx`; it is matched by SHA-256). Upload the resource grids as the **Input grid file**, then set the JSON to `{}`, or to `{"explain_indices": [0, 5]}` to choose which samples get a detailed explanation (by default: the most confident sample per class plus misclassified ones, up to 6).
+
+Accepted grid files:
+- `.h5` captures with `X` [N, 2, 288, 14] and optional `Y`, `JSR`, `META/labelBase`
+- `.npz` with raw grids under `X`
+- `.npz` with the four preprocessed network inputs (`image_input`, `chs_input`, `energies_input`, `dispersion_input`)
+
+If the file includes labels, the report adds accuracy, a confusion matrix and accuracy by JSR. Each drilldown sample also gets:
+- **exact Shapley values** over the 8 scalar features, with the image held fixed
+- an **occlusion heatmap** over the 14-symbol × 24-PRB grid, showing the drop in the predicted class's log-odds
+
 ---
 
 ## API Reference
@@ -321,8 +339,8 @@ Also requires the `X-CSRF-TOKEN` header with the value from the `csrf_access_tok
   "status": "success",
   "reportId": "XAIR-20260519-A1B2C3",
   "reports": {
-    "json": "/reports/XAIR-20260519-A1B2C3.json",
-    "pdf": "/reports/XAIR-20260519-A1B2C3.pdf"
+    "json": "/reports/XAIR-20260519-A1B2C3/XAIR-20260519-A1B2C3.json",
+    "pdf": "/reports/XAIR-20260519-A1B2C3/XAIR-20260519-A1B2C3.pdf"
   }
 }
 ```
@@ -353,9 +371,11 @@ Polls the status of an async report job.
 
 ---
 
-### `GET /reports/<filename>`
+### `GET /reports/<report_id>/<filename>`
 
 Serves a generated report file (JSON, PDF, or PNG plot image). Requires authentication.
+
+Each report lives in its own folder, `reports/<report_id>/`, holding its JSON, PDF and every plot. Old flat links (`/reports/<filename>`) redirect to the new location. To move reports created before this layout, run `python migrate_reports_to_folders.py` (add `--dry-run` first to preview) and `flask db upgrade` to update the stored paths.
 
 ---
 

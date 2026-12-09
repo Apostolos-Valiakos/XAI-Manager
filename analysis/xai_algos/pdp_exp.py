@@ -87,6 +87,9 @@ class PDPExplainer(BaseExplainer):
                 "pred_high": float(preds[-1]),
                 "ylabel": ylabel,
                 "direction": direction,
+                # Full curve, used for the report caption (shape / steepest section)
+                "grid": [float(g) for g in grid],
+                "preds": [float(p) for p in preds],
             })
 
         plot_path = output_dir / f"{report_id}_pdp.png"

@@ -570,6 +570,304 @@
         display: block;
       }
 
+
+      /* ── Stepper ─────────────────────────────────────────── */
+      .stepper {
+        display: flex;
+        list-style: none;
+        padding: 0;
+        margin: 0 0 1.75rem;
+        counter-reset: step;
+      }
+      .stepper li {
+        flex: 1;
+        position: relative;
+        text-align: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .stepper li::after {
+        content: "";
+        position: absolute;
+        top: 15px;
+        left: calc(50% + 20px);
+        right: calc(-50% + 20px);
+        height: 2px;
+        background: var(--border);
+        transition: background 0.2s;
+      }
+      .stepper li:last-child::after {
+        display: none;
+      }
+      .stepper li.done::after {
+        background: var(--primary);
+      }
+      .step-btn {
+        background: none;
+        border: none;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.4rem;
+        width: 100%;
+        cursor: default;
+      }
+      .stepper li.done .step-btn {
+        cursor: pointer;
+      }
+      .step-dot {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 2px solid var(--border);
+        background: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.8rem;
+        font-weight: 700;
+        transition: all 0.2s;
+      }
+      .stepper li.active {
+        color: var(--primary);
+      }
+      .stepper li.active .step-dot {
+        border-color: var(--primary);
+        color: var(--primary);
+        box-shadow: 0 0 0 4px var(--primary-light);
+      }
+      .stepper li.done {
+        color: var(--text);
+      }
+      .stepper li.done .step-dot {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      .stepper li.done .step-btn:hover .step-dot {
+        box-shadow: 0 0 0 4px var(--primary-light);
+      }
+
+      .step-panel[hidden] {
+        display: none;
+      }
+      .step-title {
+        font-size: 1.05rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        margin-bottom: 0.2rem;
+      }
+      .step-sub {
+        font-size: 0.83rem;
+        color: var(--muted);
+        margin-bottom: 1.25rem;
+      }
+      .field {
+        margin-bottom: 1.25rem;
+      }
+      .field[hidden] {
+        display: none;
+      }
+      .field-hint {
+        font-size: 0.75rem;
+        color: #94a3b8;
+        margin-top: 0.35rem;
+      }
+
+      /* ── Kind cards ──────────────────────────────────────── */
+      .kind-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+        border: none;
+        padding: 0;
+        margin: 0;
+      }
+      @media (max-width: 520px) {
+        .kind-grid {
+          grid-template-columns: 1fr;
+        }
+        .stepper li .step-label {
+          display: none;
+        }
+      }
+      .kind-card {
+        position: relative;
+        display: block;
+        border: 1.5px solid var(--border);
+        border-radius: var(--radius-input);
+        padding: 0.95rem 1rem;
+        cursor: pointer;
+        transition:
+          border-color 0.15s,
+          background 0.15s,
+          box-shadow 0.15s;
+      }
+      .kind-card:hover {
+        border-color: #c7d2fe;
+      }
+      .kind-card input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .kind-card:has(input:checked) {
+        border-color: var(--primary);
+        background: var(--primary-light);
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+      }
+      .kind-card:has(input:focus-visible) {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+      .kind-head {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        font-weight: 700;
+        font-size: 0.9rem;
+        margin-bottom: 0.3rem;
+      }
+      .kind-icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        background: var(--primary-light);
+        color: var(--primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .kind-card:has(input:checked) .kind-icon {
+        background: var(--primary);
+        color: #fff;
+      }
+      .kind-desc {
+        font-size: 0.78rem;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+      .kind-needs {
+        margin-top: 0.55rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+      }
+      .kind-needs span {
+        font-size: 0.68rem;
+        font-weight: 600;
+        background: #f1f5f9;
+        color: #475569;
+        border-radius: 100px;
+        padding: 0.12rem 0.5rem;
+      }
+
+      /* ── Review ──────────────────────────────────────────── */
+      .review {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-input);
+        overflow: hidden;
+      }
+      .review-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.65rem 0.95rem;
+        font-size: 0.85rem;
+        border-bottom: 1px solid var(--border);
+      }
+      .review-row:last-child {
+        border-bottom: none;
+      }
+      .review-key {
+        color: var(--muted);
+        font-weight: 500;
+        flex-shrink: 0;
+      }
+      .review-val {
+        font-weight: 600;
+        text-align: right;
+        word-break: break-word;
+      }
+      .review-edit {
+        background: none;
+        border: none;
+        color: var(--primary);
+        font: inherit;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 0 0 0 0.5rem;
+      }
+
+      /* ── Step navigation ─────────────────────────────────── */
+      .step-nav {
+        display: flex;
+        gap: 0.75rem;
+        margin-top: 1.75rem;
+      }
+      .step-nav .btn-upload {
+        flex: 1;
+      }
+      a.btn-upload {
+        text-decoration: none;
+      }
+      a.btn-upload:hover {
+        color: #fff;
+      }
+      .btn-back {
+        padding: 0.85rem 1.25rem;
+        border: 1.5px solid var(--border);
+        border-radius: var(--radius-input);
+        background: #fff;
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 0.9rem;
+        font-family: inherit;
+        cursor: pointer;
+        transition:
+          border-color 0.15s,
+          color 0.15s;
+      }
+      .btn-back:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+      }
+      .btn-back[hidden] {
+        display: none;
+      }
+
+      /* ── Done view ───────────────────────────────────────── */
+      .done-head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.25rem;
+      }
+      .done-check {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: var(--success-bg);
+        color: var(--success);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .ref-code {
+        font-family: "Courier New", monospace;
+        background: #f1f5f9;
+        border-radius: 6px;
+        padding: 0.1rem 0.4rem;
+        font-size: 0.8rem;
+      }
+
       .spinner {
         width: 16px;
         height: 16px;
@@ -620,172 +918,198 @@
     <div class="page">
       <h1 class="page-heading">Model Library</h1>
       <p class="page-sub">
-        Upload a trained model (.pkl or .h5) to save it in the shared library
-        for reuse.
+        Register a trained model in the shared library so it can be reused
+        for report generation.
       </p>
 
       <div class="card">
-        <form id="uploadForm">
-          <!-- Model Name -->
-          <div style="margin-bottom: 1.25rem">
-            <label class="field-label"
-              >Model Name <span class="req">*</span></label
-            >
-            <input
-              id="modelName"
-              class="field-input"
-              type="text"
-              placeholder="e.g. XGBoost Food Quality v2"
-              required
-            />
-          </div>
+        <ol class="stepper" id="stepper" aria-label="Upload steps">
+          <li data-step="1"><button type="button" class="step-btn"><span class="step-dot">1</span><span class="step-label">Model type</span></button></li>
+          <li data-step="2"><button type="button" class="step-btn"><span class="step-dot">2</span><span class="step-label">Details</span></button></li>
+          <li data-step="3"><button type="button" class="step-btn"><span class="step-dot">3</span><span class="step-label">Files</span></button></li>
+          <li data-step="4"><button type="button" class="step-btn"><span class="step-dot">4</span><span class="step-label">Review</span></button></li>
+        </ol>
 
-          <!-- Description -->
-          <div style="margin-bottom: 1.25rem">
-            <label class="field-label"
-              >Description
-              <span style="color: #94a3b8; font-weight: 400"
-                >(optional)</span
-              ></label
-            >
-            <textarea
-              id="modelDesc"
-              class="field-input"
-              placeholder="Briefly describe what this model predicts, its training dataset, or version notes."
-            ></textarea>
-          </div>
-
-          <!-- Model Kind -->
-          <div style="margin-bottom: 1.25rem">
-            <label class="field-label">Model Kind</label>
-            <select id="modelKind" class="field-input">
-              <option value="tabular" selected>
-                Tabular (scikit-learn / Keras estimator)
-              </option>
-              <option value="code_vulnerability">
-                Code Vulnerability (CodeBERT embeddings + k-NN)
-              </option>
-              <option value="code_vulnerability_remote">
-                Code Vulnerability — Remote Endpoint
-              </option>
-            </select>
-            <div class="drop-hint" style="margin-top: 0.35rem" id="modelKindHint">
-              Code Vulnerability models take raw source code as input and
-              predict CVSS metrics from the most similar historical CVE
-              fixes — no SHAP/LIME is run for this kind.
+        <form id="uploadForm" novalidate>
+          <!-- Step 1: Model type -->
+          <section class="step-panel" data-panel="1">
+            <div class="step-title">What kind of model is it?</div>
+            <div class="step-sub">
+              This decides which files are needed and how reports explain it.
             </div>
-          </div>
+            <fieldset class="kind-grid">
+              <legend class="visually-hidden">Model type</legend>
+            <label class="kind-card">
+              <input type="radio" name="modelKind" value="tabular" checked />
+              <div class="kind-head">
+                <span class="kind-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg></span>Tabular
+              </div>
+              <div class="kind-desc">scikit-learn or Keras estimator. Explained with SHAP, LIME, DiCE, Anchors and Integrated Gradients.</div>
+              <div class="kind-needs"><span>.pkl / .h5</span></div>
+            </label>
+            <label class="kind-card">
+              <input type="radio" name="modelKind" value="code_vulnerability" />
+              <div class="kind-head">
+                <span class="kind-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg></span>Code Vulnerability
+              </div>
+              <div class="kind-desc">CodeBERT embeddings + k-NN. Predicts CVSS metrics for source code from similar historical CVE fixes.</div>
+              <div class="kind-needs"><span>.pkl</span><span>reference .csv</span></div>
+            </label>
+            <label class="kind-card">
+              <input type="radio" name="modelKind" value="code_vulnerability_remote" />
+              <div class="kind-head">
+                <span class="kind-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4 12a4 4 0 0 0 1 7.9z"/></svg></span>Code Vulnerability – Remote
+              </div>
+              <div class="kind-desc">Same task, served by a live HTTP prediction endpoint. Nothing to upload.</div>
+              <div class="kind-needs"><span>endpoint URL</span></div>
+            </label>
+            <label class="kind-card">
+              <input type="radio" name="modelKind" value="jamming_cnn" />
+              <div class="kind-head">
+                <span class="kind-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></span>Jamming Classifier
+              </div>
+              <div class="kind-desc">5G NR jamming CNN exported to ONNX. Explained with SHAP over 8 features and an occlusion heatmap.</div>
+              <div class="kind-needs"><span>.onnx</span><span>normalisation .npz</span></div>
+            </label>
+            </fieldset>
+          </section>
 
-          <!-- File drop zone (tabular / code_vulnerability) -->
-          <div style="margin-bottom: 1.5rem" id="modelFileField">
-            <label class="field-label"
+          <!-- Step 2: Details -->
+          <section class="step-panel" data-panel="2" hidden>
+            <div class="step-title">Name and describe it</div>
+            <div class="step-sub">The name is shown in the model picker on the Analysis page.</div>
+            <div class="field">
+              <label class="field-label" for="modelName"
+                >Model Name <span class="req">*</span></label
+              >
+              <input
+                id="modelName"
+                class="field-input"
+                type="text"
+                placeholder="e.g. XGBoost Food Quality v2"
+                autocomplete="off"
+              />
+            </div>
+            <div class="field">
+              <label class="field-label" for="modelDesc"
+                >Description
+                <span style="color: #94a3b8; font-weight: 400">(optional)</span></label
+              >
+              <textarea
+                id="modelDesc"
+                class="field-input"
+                placeholder="Briefly describe what this model predicts, its training dataset, or version notes."
+              ></textarea>
+            </div>
+          </section>
+
+          <!-- Step 3: Files / endpoint (only the fields the chosen type needs) -->
+          <section class="step-panel" data-panel="3" hidden>
+            <div class="step-title" id="filesTitle">Upload the model</div>
+            <div class="step-sub" id="filesSub"></div>
+          <div class="field" id="modelFileField" hidden>
+            <label class="field-label" for="modelFile"
               >Model File <span class="req">*</span></label
             >
-            <div
-              class="drop-zone"
-              id="dropZone"
-            >
-              <input
-                type="file"
-                id="modelFile"
-                accept=".pkl,.h5"
-              />
+            <div class="drop-zone" id="dropZone">
+              <input type="file" id="modelFile" accept=".pkl,.h5" />
               <div class="drop-text">
                 <strong>Click to browse</strong> or drag &amp; drop
               </div>
-              <div class="drop-hint">
-                Supported formats: .pkl · .h5 &nbsp;|&nbsp; Max 200 MB
-              </div>
-              <div
-                class="drop-chosen"
-                id="chosenFile"
-              ></div>
+              <div class="drop-hint" id="modelFileHint"></div>
+              <div class="drop-chosen" id="chosenFile"></div>
             </div>
           </div>
-
-          <!-- Endpoint URL + auth header name (code_vulnerability_remote only) -->
-          <div
-            id="remoteEndpointFields"
-            style="margin-bottom: 1.5rem; display: none"
-          >
-            <label class="field-label"
-              >Endpoint URL <span class="req">*</span></label
-            >
-            <input
-              id="endpointUrl"
-              class="field-input"
-              type="url"
-              placeholder="https://your-host/path/predict"
-            />
-            <div class="drop-hint" style="margin: 0.35rem 0 1rem">
-              Must accept POST {"code": "..."} and return the same CVSS k-NN
-              response shape as the local pipeline.
-            </div>
-            <label class="field-label"
-              >Auth Header Name
-              <span style="color: #94a3b8; font-weight: 400">(optional)</span>
-            </label>
-            <input
-              id="authHeaderName"
-              class="field-input"
-              type="text"
-              placeholder="e.g. Authorization"
-            />
-            <div class="drop-hint" style="margin-top: 0.35rem">
-              Only the header NAME is saved here. If set, you'll be asked
-              for the actual credential value each time you generate a
-              report with this model — it is never stored.
-            </div>
-          </div>
-
-          <!-- Reference CSV (code_vulnerability only) -->
-          <div
-            id="referenceCsvField"
-            style="margin-bottom: 1.5rem; display: none"
-          >
-            <label class="field-label"
+          <div class="field" id="referenceCsvField" hidden>
+            <label class="field-label" for="referenceCsvFile"
               >Reference CSV <span class="req">*</span></label
             >
-            <div
-              class="drop-zone"
-              id="refDropZone"
-            >
-              <input
-                type="file"
-                id="referenceCsvFile"
-                accept=".csv"
-              />
+            <div class="drop-zone" id="refDropZone">
+              <input type="file" id="referenceCsvFile" accept=".csv" />
               <div class="drop-text">
                 <strong>Click to browse</strong> or drag &amp; drop
               </div>
-              <div class="drop-hint">
-                Labeled samples with a METHOD_CHANGE_code column plus
-                CVE/CWE/CVSS columns — builds the nearest-neighbor database.
-              </div>
-              <div
-                class="drop-chosen"
-                id="chosenRefFile"
-              ></div>
+              <div class="drop-hint" id="refHint">Labeled samples with a METHOD_CHANGE_code column plus CVE/CWE/CVSS columns — builds the nearest-neighbor database.</div>
+              <div class="drop-chosen" id="chosenRefFile"></div>
             </div>
           </div>
+          <div class="field" id="normFileField" hidden>
+            <label class="field-label" for="normFile"
+              >Normalisation File <span class="req">*</span></label
+            >
+            <div class="drop-zone" id="normDropZone">
+              <input type="file" id="normFile" accept=".npz" />
+              <div class="drop-text">
+                <strong>Click to browse</strong> or drag &amp; drop
+              </div>
+              <div class="drop-hint" id="normHint">.npz with the training normalisation stats (mu_/std_ arrays), class_names and comb/pilot/data symbol indices.</div>
+              <div class="drop-chosen" id="chosenNormFile"></div>
+            </div>
+          </div>
+            <div id="remoteEndpointFields" hidden>
+              <div class="field">
+                <label class="field-label" for="endpointUrl"
+                  >Endpoint URL <span class="req">*</span></label
+                >
+                <input
+                  id="endpointUrl"
+                  class="field-input"
+                  type="url"
+                  placeholder="https://your-host/path/predict"
+                />
+                <div class="field-hint">
+                  Must accept POST {"code": "..."} and return the same CVSS
+                  k-NN response shape as the local pipeline.
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="authHeaderName"
+                  >Auth Header Name
+                  <span style="color: #94a3b8; font-weight: 400">(optional)</span></label
+                >
+                <input
+                  id="authHeaderName"
+                  class="field-input"
+                  type="text"
+                  placeholder="e.g. Authorization"
+                />
+                <div class="field-hint">
+                  Only the header NAME is saved. You'll be asked for the
+                  credential value each time you generate a report — it is
+                  never stored.
+                </div>
+              </div>
+            </div>
+          </section>
 
-          <button
-            type="submit"
-            class="btn-upload"
-            id="uploadBtn"
-          >
-            <div
-              class="spinner"
-              id="spinner"
-            ></div>
-            <span id="btnText">Upload Model</span>
-          </button>
+          <!-- Step 4: Review -->
+          <section class="step-panel" data-panel="4" hidden>
+            <div class="step-title">Review and upload</div>
+            <div class="step-sub">Check everything before saving it to the library.</div>
+            <div class="review" id="reviewList"></div>
+          </section>
+
+          <div class="feedback" id="feedback" role="alert"></div>
+
+          <div class="step-nav">
+            <button type="button" class="btn-back" id="backBtn" hidden>← Back</button>
+            <button type="submit" class="btn-upload" id="uploadBtn">
+              <div class="spinner" id="spinner"></div>
+              <span id="btnText">Next →</span>
+            </button>
+          </div>
         </form>
 
-        <div
-          class="feedback"
-          id="feedback"
-        ></div>
+        <!-- Done view (after a successful upload) -->
+        <section id="doneView" hidden>
+          <div class="done-head">
+            <span class="done-check"
+              ><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg
+            ></span>
+            <div class="step-title" id="doneTitle" style="margin: 0"></div>
+          </div>
+          <div class="step-sub" id="doneSub"></div>
+
 
         <!-- Model inspection results -->
         <div
@@ -816,107 +1140,242 @@
             id="baselineBody"
           ></div>
         </div>
+
+          <div class="step-nav">
+            <button type="button" class="btn-back" id="anotherBtn">
+              Upload another model
+            </button>
+            <a class="btn-upload" id="useModelBtn" href="{{ url_for('index') }}">
+              Use this Model →
+            </a>
+          </div>
+        </section>
       </div>
     </div>
 
     <script>
-      const dropZone = document.getElementById("dropZone");
-      const fileInput = document.getElementById("modelFile");
-      const chosenLbl = document.getElementById("chosenFile");
+      // ── Model types: which inputs each one needs ─────────────────────────
+      const KINDS = {
+        tabular: {
+          label: "Tabular",
+          modelExts: ["pkl", "h5"],
+          modelHint: "Supported formats: .pkl · .h5 | Max 200 MB",
+          filesSub: "A trained scikit-learn (.pkl) or Keras (.h5) estimator.",
+        },
+        code_vulnerability: {
+          label: "Code Vulnerability",
+          modelExts: ["pkl"],
+          modelHint: "CodeBERT embeddings matrix (.pkl) | Max 200 MB",
+          needsRef: true,
+          filesSub: "The embeddings matrix plus the labeled reference CSV it was built from.",
+        },
+        code_vulnerability_remote: {
+          label: "Code Vulnerability – Remote",
+          remote: true,
+          filesTitle: "Connect the endpoint",
+          filesSub: "No file is uploaded — reports call this endpoint directly.",
+        },
+        jamming_cnn: {
+          label: "Jamming Classifier",
+          modelExts: ["onnx"],
+          modelHint: "ONNX model (.onnx) | Max 200 MB",
+          needsNorm: true,
+          filesSub: "The ONNX network plus the normalisation file it was trained with.",
+        },
+      };
+
       const form = document.getElementById("uploadForm");
       const feedback = document.getElementById("feedback");
       const uploadBtn = document.getElementById("uploadBtn");
+      const backBtn = document.getElementById("backBtn");
       const spinner = document.getElementById("spinner");
       const btnText = document.getElementById("btnText");
+      const stepper = document.getElementById("stepper");
+      const doneView = document.getElementById("doneView");
 
-      // Drag-over highlight
-      dropZone.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        dropZone.classList.add("dragover");
-      });
-      dropZone.addEventListener("dragleave", () =>
-        dropZone.classList.remove("dragover"),
-      );
-      dropZone.addEventListener("drop", (e) => {
-        e.preventDefault();
-        dropZone.classList.remove("dragover");
-        if (e.dataTransfer.files.length) {
-          fileInput.files = e.dataTransfer.files;
-          showChosen(e.dataTransfer.files[0].name);
-        }
-      });
-
-      fileInput.addEventListener("change", () => {
-        if (fileInput.files.length) showChosen(fileInput.files[0].name);
-      });
-
-      function showChosen(name) {
-        chosenLbl.textContent = "✓ " + name;
-        chosenLbl.style.display = "block";
-      }
-
-      // ── Model Kind toggle + Reference CSV drop zone ──────────────────────
-      const modelKindSelect = document.getElementById("modelKind");
-      const referenceCsvField = document.getElementById("referenceCsvField");
-      const refDropZone = document.getElementById("refDropZone");
+      const fileInput = document.getElementById("modelFile");
       const refFileInput = document.getElementById("referenceCsvFile");
-      const chosenRefLbl = document.getElementById("chosenRefFile");
-      const modelFileField = document.getElementById("modelFileField");
-      const remoteEndpointFields = document.getElementById("remoteEndpointFields");
+      const normFileInput = document.getElementById("normFile");
       const endpointUrlInput = document.getElementById("endpointUrl");
       const authHeaderNameInput = document.getElementById("authHeaderName");
-      const modelKindHint = document.getElementById("modelKindHint");
+      const nameInput = document.getElementById("modelName");
+      const descInput = document.getElementById("modelDesc");
 
-      const _KIND_HINTS = {
-        tabular:
-          "A standard scikit-learn or Keras estimator. SHAP, LIME, DiCE, Anchors, " +
-          "and Integrated Gradients run against it as applicable.",
-        code_vulnerability:
-          "Code Vulnerability models take raw source code as input and predict " +
-          "CVSS metrics from the most similar historical CVE fixes — no SHAP/LIME " +
-          "is run for this kind.",
-        code_vulnerability_remote:
-          "Same task as Code Vulnerability, but served by a live HTTP endpoint " +
-          "instead of a local file — no model file to upload here.",
-      };
+      const LAST_STEP = 4;
+      let step = 1;
 
-      function isCodeVulnKind() {
-        return modelKindSelect.value === "code_vulnerability";
+      function currentKind() {
+        return form.querySelector('input[name="modelKind"]:checked').value;
       }
-      function isRemoteKind() {
-        return modelKindSelect.value === "code_vulnerability_remote";
+      function cfg() {
+        return KINDS[currentKind()];
       }
 
-      modelKindSelect.addEventListener("change", () => {
-        referenceCsvField.style.display = isCodeVulnKind() ? "block" : "none";
-        modelFileField.style.display = isRemoteKind() ? "none" : "block";
-        remoteEndpointFields.style.display = isRemoteKind() ? "block" : "none";
-        modelKindHint.textContent = _KIND_HINTS[modelKindSelect.value] || "";
-      });
+      // ── Drop zones ───────────────────────────────────────────────────────
+      function wireDrop(zoneId, input, chosenId) {
+        const zone = document.getElementById(zoneId);
+        const chosen = document.getElementById(chosenId);
+        const show = () => {
+          if (input.files.length) {
+            chosen.textContent = "✓ " + input.files[0].name;
+            chosen.style.display = "block";
+          } else {
+            chosen.style.display = "none";
+          }
+        };
+        zone.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          zone.classList.add("dragover");
+        });
+        zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
+        zone.addEventListener("drop", (e) => {
+          e.preventDefault();
+          zone.classList.remove("dragover");
+          if (e.dataTransfer.files.length) {
+            input.files = e.dataTransfer.files;
+            show();
+          }
+        });
+        input.addEventListener("change", show);
+        return show;
+      }
+      const refreshChosen = [
+        wireDrop("dropZone", fileInput, "chosenFile"),
+        wireDrop("refDropZone", refFileInput, "chosenRefFile"),
+        wireDrop("normDropZone", normFileInput, "chosenNormFile"),
+      ];
 
-      refDropZone.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        refDropZone.classList.add("dragover");
-      });
-      refDropZone.addEventListener("dragleave", () =>
-        refDropZone.classList.remove("dragover"),
+      // ── Show only the fields the selected type needs ────────────────────
+      function applyKind() {
+        const c = cfg();
+        document.getElementById("modelFileField").hidden = !!c.remote;
+        document.getElementById("referenceCsvField").hidden = !c.needsRef;
+        document.getElementById("normFileField").hidden = !c.needsNorm;
+        document.getElementById("remoteEndpointFields").hidden = !c.remote;
+        document.getElementById("filesTitle").textContent = c.filesTitle || "Upload the model";
+        document.getElementById("filesSub").textContent = c.filesSub;
+        document.querySelector('#stepper [data-step="3"] .step-label').textContent =
+          c.remote ? "Endpoint" : "Files";
+        if (!c.remote) {
+          fileInput.accept = c.modelExts.map((e) => "." + e).join(",");
+          document.getElementById("modelFileHint").textContent = c.modelHint;
+          // A model file chosen for another type may no longer be valid.
+          const f = fileInput.files[0];
+          if (f && !c.modelExts.includes(f.name.split(".").pop().toLowerCase())) {
+            fileInput.value = "";
+            refreshChosen[0]();
+          }
+        }
+      }
+      form.querySelectorAll('input[name="modelKind"]').forEach((r) =>
+        r.addEventListener("change", applyKind),
       );
-      refDropZone.addEventListener("drop", (e) => {
-        e.preventDefault();
-        refDropZone.classList.remove("dragover");
-        if (e.dataTransfer.files.length) {
-          refFileInput.files = e.dataTransfer.files;
-          chosenRefLbl.textContent = "✓ " + e.dataTransfer.files[0].name;
-          chosenRefLbl.style.display = "block";
+
+      // ── Validation per step ─────────────────────────────────────────────
+      function validate(n) {
+        const c = cfg();
+        if (n === 2 && !nameInput.value.trim()) {
+          nameInput.focus();
+          return "Please enter a model name.";
         }
-      });
-      refFileInput.addEventListener("change", () => {
-        if (refFileInput.files.length) {
-          chosenRefLbl.textContent = "✓ " + refFileInput.files[0].name;
-          chosenRefLbl.style.display = "block";
+        if (n === 3) {
+          if (c.remote) {
+            const url = endpointUrlInput.value.trim();
+            if (!url) return "Please enter the endpoint URL.";
+            try {
+              new URL(url);
+            } catch {
+              return "Endpoint URL is not a valid URL.";
+            }
+            return null;
+          }
+          const f = fileInput.files[0];
+          if (!f) return "Please select a model file.";
+          const ext = f.name.split(".").pop().toLowerCase();
+          if (!c.modelExts.includes(ext))
+            return `${c.label} models must be a ${c.modelExts.map((e) => "." + e).join(" or ")} file.`;
+          if (c.needsRef) {
+            const r = refFileInput.files[0];
+            if (!r) return "Please select the reference CSV.";
+            if (!r.name.toLowerCase().endsWith(".csv")) return "Reference CSV must be a .csv file.";
+          }
+          if (c.needsNorm) {
+            const nf = normFileInput.files[0];
+            if (!nf) return "Please select the normalisation .npz file.";
+            if (!nf.name.toLowerCase().endsWith(".npz"))
+              return "Normalisation file must be a .npz file.";
+          }
         }
+        return null;
+      }
+
+      // ── Review summary ──────────────────────────────────────────────────
+      function esc(t) {
+        const d = document.createElement("div");
+        d.textContent = t;
+        return d.innerHTML;
+      }
+      function renderReview() {
+        const c = cfg();
+        const rows = [
+          ["Model type", c.label, 1],
+          ["Name", nameInput.value.trim(), 2],
+          ["Description", descInput.value.trim() || "—", 2],
+        ];
+        if (c.remote) {
+          rows.push(["Endpoint URL", endpointUrlInput.value.trim(), 3]);
+          rows.push(["Auth header", authHeaderNameInput.value.trim() || "none", 3]);
+        } else {
+          rows.push(["Model file", fileInput.files[0].name, 3]);
+          if (c.needsRef) rows.push(["Reference CSV", refFileInput.files[0].name, 3]);
+          if (c.needsNorm) rows.push(["Normalisation file", normFileInput.files[0].name, 3]);
+        }
+        document.getElementById("reviewList").innerHTML = rows
+          .map(
+            ([k, v, s]) =>
+              `<div class="review-row"><span class="review-key">${k}</span>` +
+              `<span class="review-val">${esc(v)}<button type="button" class="review-edit" data-goto="${s}">Edit</button></span></div>`,
+          )
+          .join("");
+      }
+      document.getElementById("reviewList").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-goto]");
+        if (b) goTo(Number(b.dataset.goto));
       });
 
+      // ── Step navigation ─────────────────────────────────────────────────
+      function goTo(n) {
+        step = n;
+        clearFeedback();
+        form.querySelectorAll(".step-panel").forEach((p) => {
+          p.hidden = Number(p.dataset.panel) !== n;
+        });
+        stepper.querySelectorAll("li").forEach((li) => {
+          const s = Number(li.dataset.step);
+          li.classList.toggle("active", s === n);
+          li.classList.toggle("done", s < n);
+          if (s === n) li.setAttribute("aria-current", "step");
+          else li.removeAttribute("aria-current");
+        });
+        backBtn.hidden = n === 1;
+        btnText.textContent = n === LAST_STEP ? "Upload Model" : "Next →";
+        if (n === 3) applyKind();
+        if (n === LAST_STEP) renderReview();
+        if (n === 2) nameInput.focus();
+      }
+      stepper.addEventListener("click", (e) => {
+        const li = e.target.closest("li");
+        if (li && li.classList.contains("done")) goTo(Number(li.dataset.step));
+      });
+      backBtn.addEventListener("click", () => goTo(Math.max(1, step - 1)));
+      // A validation message is stale as soon as the user changes anything.
+      form.addEventListener("input", clearFeedback);
+      form.addEventListener("change", clearFeedback);
+
+      function clearFeedback() {
+        feedback.className = "feedback";
+        feedback.textContent = "";
+      }
       function showFeedback(type, msg) {
         feedback.className = "feedback visible " + type;
         feedback.textContent = msg;
@@ -924,6 +1383,7 @@
 
       function setLoading(on) {
         uploadBtn.disabled = on;
+        backBtn.disabled = on;
         spinner.style.display = on ? "block" : "none";
         btnText.textContent = on ? "Uploading…" : "Upload Model";
       }
@@ -960,6 +1420,14 @@
           html += row(
             "Classes",
             `${insp.n_classes} (${(insp.classes ?? []).join(", ")})`,
+          );
+
+        if (insp.onnx_inputs)
+          html += row(
+            "ONNX inputs",
+            insp.onnx_inputs
+              .map((i) => `${i.name} [${i.shape.join(", ")}]`)
+              .join("<br>"),
           );
 
         if (insp.n_estimators != null)
@@ -1012,7 +1480,7 @@
         inspPanel.classList.add("visible");
 
         // Render baseline section if classes are known
-        if (insp.classes && insp.classes.length > 0) {
+        if (_uploadedKind === "tabular" && insp.classes && insp.classes.length > 0) {
           renderBaseline(insp.classes, _uploadedFilename);
         }
       }
@@ -1020,6 +1488,7 @@
       const baselinePanel = document.getElementById("baselinePanel");
       const baselineBody = document.getElementById("baselineBody");
       let _uploadedFilename = null;
+      let _uploadedKind = null;
 
       function renderBaseline(classes, filename) {
         baselineBody.innerHTML = "";
@@ -1151,57 +1620,36 @@
 
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        feedback.className = "feedback";
+        clearFeedback();
 
-        const name = document.getElementById("modelName").value.trim();
-        const desc = document.getElementById("modelDesc").value.trim();
-        const file = fileInput.files[0];
-        const kind = modelKindSelect.value;
-        const refFile = refFileInput.files[0];
-        const endpointUrl = endpointUrlInput.value.trim();
-        const authHeaderName = authHeaderNameInput.value.trim();
+        const err = validate(step);
+        if (err) return showFeedback("error", err);
+        if (step < LAST_STEP) return goTo(step + 1);
 
-        if (!name) return showFeedback("error", "Please enter a model name.");
-
-        if (isRemoteKind()) {
-          if (!endpointUrl)
-            return showFeedback("error", "Please enter the endpoint URL.");
-          try {
-            new URL(endpointUrl);
-          } catch {
-            return showFeedback("error", "Endpoint URL is not a valid URL.");
+        // Every step re-validated in case an earlier one was edited from Review.
+        for (const n of [2, 3]) {
+          const e2 = validate(n);
+          if (e2) {
+            goTo(n);
+            return showFeedback("error", e2);
           }
-        } else {
-          if (!file) return showFeedback("error", "Please select a model file.");
-          const ext = file.name.split(".").pop().toLowerCase();
-          if (!["pkl", "h5"].includes(ext))
-            return showFeedback(
-              "error",
-              "Only .pkl and .h5 files are supported.",
-            );
         }
 
-        if (isCodeVulnKind()) {
-          if (!refFile)
-            return showFeedback(
-              "error",
-              "Please select a reference CSV for a Code Vulnerability model.",
-            );
-          if (!refFile.name.toLowerCase().endsWith(".csv"))
-            return showFeedback("error", "Reference CSV must be a .csv file.");
-        }
-
+        const kind = currentKind();
+        const c = cfg();
         const fd = new FormData();
-        fd.append("model_name", name);
-        fd.append("description", desc);
+        fd.append("model_name", nameInput.value.trim());
+        fd.append("description", descInput.value.trim());
         fd.append("model_kind", kind);
-        if (isRemoteKind()) {
-          fd.append("endpoint_url", endpointUrl);
-          if (authHeaderName) fd.append("auth_header_name", authHeaderName);
+        if (c.remote) {
+          fd.append("endpoint_url", endpointUrlInput.value.trim());
+          const h = authHeaderNameInput.value.trim();
+          if (h) fd.append("auth_header_name", h);
         } else {
-          fd.append("model_file", file);
+          fd.append("model_file", fileInput.files[0]);
+          if (c.needsRef) fd.append("reference_csv", refFileInput.files[0]);
+          if (c.needsNorm) fd.append("norm_file", normFileInput.files[0]);
         }
-        if (isCodeVulnKind()) fd.append("reference_csv", refFile);
 
         const csrfCookie = document.cookie
           .split("; ")
@@ -1224,19 +1672,9 @@
           });
           const data = await res.json();
           if (res.ok && data.status === "success") {
-            showFeedback(
-              "success",
-              `Model "${data.model_name}" saved successfully.`,
-            );
             _uploadedFilename = data.filename || null;
-            form.reset();
-            chosenLbl.style.display = "none";
-            chosenRefLbl.style.display = "none";
-            referenceCsvField.style.display = "none";
-            modelFileField.style.display = "block";
-            remoteEndpointFields.style.display = "none";
-            modelKindHint.textContent = _KIND_HINTS.tabular;
-            if (data.inspection) renderInspection(data.inspection);
+            _uploadedKind = data.kind || kind;
+            showDone(data);
           } else {
             showFeedback("error", data.error || "Upload failed.");
           }
@@ -1246,6 +1684,41 @@
           setLoading(false);
         }
       });
+
+      function showDone(data) {
+        form.hidden = true;
+        stepper.querySelectorAll("li").forEach((li) => {
+          li.classList.remove("active");
+          li.classList.add("done");
+          li.removeAttribute("aria-current");
+        });
+        stepper.style.pointerEvents = "none";
+        document.getElementById("doneTitle").textContent =
+          `"${data.model_name}" saved to the library`;
+        document.getElementById("doneSub").innerHTML =
+          `Select it on the Analysis page, or reference it in the API as ` +
+          `<span class="ref-code">model_ref=${esc(data.ref || "")}</span>.`;
+        // Analysis page preselects the model passed as ?model_ref=
+        document.getElementById("useModelBtn").href =
+          "{{ url_for('index') }}?model_ref=" + encodeURIComponent(data.ref || "");
+        inspPanel.classList.remove("visible");
+        baselinePanel.classList.remove("visible");
+        if (data.inspection) renderInspection(data.inspection);
+        doneView.hidden = false;
+      }
+
+      document.getElementById("anotherBtn").addEventListener("click", () => {
+        form.reset();
+        refreshChosen.forEach((f) => f());
+        inspPanel.classList.remove("visible");
+        baselinePanel.classList.remove("visible");
+        doneView.hidden = true;
+        form.hidden = false;
+        stepper.style.pointerEvents = "";
+        goTo(1);
+      });
+
+      goTo(1);
     </script>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

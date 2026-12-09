@@ -1,6 +1,24 @@
 # analysis/xai_algos/dice_exp.py
 import dice_ml
+import numpy as np
 from .base_explainer import BaseExplainer
+
+
+def _float_precisions(df, cols, cap: int = 6) -> dict:
+    """
+    Decimal precision per float column, for dice_ml.Data.
+
+    dice_ml guesses it itself via str(mode).split('.')[1] on float32 data,
+    which crashes with IndexError when the mode prints in scientific notation
+    without a '.', e.g. np.float32(2e+06) -> '2e+06' (seen on network-flow
+    rate columns such as 'Flow Pkts/s').
+    """
+    out = {}
+    for c in cols:
+        if df[c].dtype.kind == "f":
+            text = np.format_float_positional(float(df[c].mode().iloc[0]), trim="-")
+            out[c] = min(len(text.split(".")[1]) if "." in text else 0, cap)
+    return out
 
 
 class DiceExplainer(BaseExplainer):
@@ -18,7 +36,10 @@ class DiceExplainer(BaseExplainer):
         ]
 
         d = dice_ml.Data(
-            dataframe=train_df, continuous_features=cont_features, outcome_name="target"
+            dataframe=train_df,
+            continuous_features=cont_features,
+            outcome_name="target",
+            continuous_features_precision=_float_precisions(train_df, cont_features),
         )
         m = dice_ml.Model(model=self.model, backend="TF2" if self.is_nn else "sklearn")
         exp = dice_ml.Dice(d, m, method="random")

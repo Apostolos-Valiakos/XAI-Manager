@@ -34,7 +34,10 @@ class GenerateReportForm(BaseModel):
     )
     model_file: Optional[bytes] = Field(
         None,
-        description="Trained model binary (.pkl or .h5). Required when model_url is not provided.",
+        description=(
+            "Trained model binary (.pkl, .h5, or .onnx for a jamming_cnn model already "
+            "registered in the Model Library). Required when model_url/model_ref is not provided."
+        ),
     )
     model_url: Optional[str] = Field(
         None,
@@ -65,6 +68,16 @@ class GenerateReportForm(BaseModel):
             "— read fresh from this request and forwarded directly to the endpoint call."
         ),
     )
+    input_file: Optional[bytes] = Field(
+        None,
+        description=(
+            "Required for jamming_cnn models. Resource grids to classify: an .h5 capture "
+            "(dataset X [N, 2, 288, 14], optional Y / JSR / META/labelBase) or an .npz with "
+            "either raw grids under X or the four preprocessed network inputs "
+            "(image_input, chs_input, energies_input, dispersion_input). Labels (Y or "
+            "true_label) enable accuracy and the confusion matrix."
+        ),
+    )
 
 
 class ModelUploadForm(BaseModel):
@@ -81,15 +94,28 @@ class ModelUploadForm(BaseModel):
         description=(
             "'tabular' (default; sklearn/Keras estimator), 'code_vulnerability' (a raw "
             "CodeBERT embeddings matrix used for local k-NN prediction over source code), "
-            "or 'code_vulnerability_remote' (the same task, but served by a live HTTP "
-            "prediction endpoint instead of a local file — no model_file at all)."
+            "'code_vulnerability_remote' (the same task, but served by a live HTTP "
+            "prediction endpoint instead of a local file — no model_file at all), or "
+            "'jamming_cnn' (a 5G NR jamming-classification CNN exported to .onnx, uploaded "
+            "together with its normalisation .npz as norm_file)."
         ),
     )
     # Optional[bytes] so Pydantic doesn't reject the raw FileStorage object at
     # validation time. The actual file is read from request.files in the handler.
     model_file: Optional[bytes] = Field(
         None,
-        description="Trained model binary (.pkl or .h5). Not used for model_kind='code_vulnerability_remote'.",
+        description=(
+            "Trained model binary (.pkl or .h5; .onnx for model_kind='jamming_cnn'). "
+            "Not used for model_kind='code_vulnerability_remote'."
+        ),
+    )
+    norm_file: Optional[bytes] = Field(
+        None,
+        description=(
+            "Required when model_kind is 'jamming_cnn'. .npz with the training "
+            "normalisation statistics (mu_/std_ for img, chs, energies, dispersion), "
+            "class_names, and the comb/pilot/data symbol indices."
+        ),
     )
     reference_csv: Optional[bytes] = Field(
         None,
@@ -154,13 +180,13 @@ class ModelUploadResponse(BaseModel):
     model_name: str = Field(..., description="Display name as provided by the user")
     filename:   Optional[str] = Field(None, description="Sanitised filename saved under models/ — None for code_vulnerability_remote")
     ref:        Optional[str] = Field(None, description="Stable ref to pass as model_ref on POST /api/v1/generate-report")
-    kind:       Optional[str] = Field(None, description="'tabular', 'code_vulnerability', or 'code_vulnerability_remote'")
+    kind:       Optional[str] = Field(None, description="'tabular', 'code_vulnerability', 'code_vulnerability_remote', or 'jamming_cnn'")
 
 
 class ModelLibraryEntry(BaseModel):
     ref:         str = Field(..., description="Pass as model_ref on POST /api/v1/generate-report")
     name:        Optional[str] = None
-    kind:        str = Field(..., description="'tabular', 'code_vulnerability', or 'code_vulnerability_remote'")
+    kind:        str = Field(..., description="'tabular', 'code_vulnerability', 'code_vulnerability_remote', or 'jamming_cnn'")
     description: Optional[str] = ""
     auth_header_name: Optional[str] = Field(
         None,

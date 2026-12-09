@@ -190,6 +190,56 @@
         margin-left: 0.25rem;
       }
 
+      .kind-toggle {
+        display: inline-flex;
+        border: 1.5px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        margin-top: 0.35rem;
+      }
+      .kind-toggle label {
+        margin: 0;
+        padding: 0.35rem 0.8rem;
+        font-size: 0.78rem;
+        font-weight: 500;
+        color: var(--muted);
+        cursor: pointer;
+        position: relative;
+      }
+      .kind-toggle label + label {
+        border-left: 1.5px solid var(--border);
+      }
+      .kind-toggle input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .kind-toggle label:has(input:checked) {
+        background: var(--primary);
+        color: #fff;
+      }
+      .kind-toggle label:has(input:focus-visible) {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+      }
+      .kind-badge {
+        display: inline-block;
+        margin-top: 0.45rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: var(--primary);
+        background: var(--primary-light);
+        border-radius: 100px;
+        padding: 0.15rem 0.6rem;
+      }
+      .req {
+        color: #ef4444;
+        margin-left: 2px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+
       /* ── Inputs ──────────────────────────────────────────── */
       .field-label {
         display: block;
@@ -665,23 +715,24 @@
               id="reportForm"
               novalidate
             >
-              <!-- Section 1 -->
+              <!-- Section 1: Model source -->
               <div class="sec-head">
                 <div class="sec-num">1</div>
                 <span class="sec-title">Model Source</span>
               </div>
 
               <div style="margin-bottom: 0.75rem">
-                <label class="field-label">Registered model (Model Library)</label>
+                <label class="field-label" for="modelRefSelect">Registered model (Model Library)</label>
                 <select class="field-input" id="modelRefSelect">
                   <option value="">— none, use URL/file below —</option>
                 </select>
                 <div
                   class="upload-hint"
                   id="modelRefAuthField"
-                  style="margin-top: 0.5rem; display: none"
+                  style="margin-top: 0.5rem"
+                  hidden
                 >
-                  <label class="field-label">Auth header value (optional)</label>
+                  <label class="field-label" for="authHeaderValue">Auth header value (optional)</label>
                   <input
                     class="field-input"
                     type="password"
@@ -691,107 +742,145 @@
                 </div>
               </div>
 
-              <div class="or-divider" id="modelSourceDivider">OR</div>
+              <div id="adhocModelFields">
+                <div class="or-divider">OR</div>
 
-              <div id="modelUrlField" style="margin-bottom: 0.75rem">
-                <label class="field-label"
-                  >URL to model file (.pkl or .h5)</label
-                >
-                <input
-                  class="field-input"
-                  type="url"
-                  id="modelUrl"
-                  name="model_url"
-                  placeholder="https://example.com/model.pkl"
-                />
-              </div>
-
-              <div class="or-divider" id="modelUrlFileDivider">OR</div>
-
-              <div id="modelFileField">
-                <label class="field-label">Upload model file</label>
-                <div
-                  class="upload-zone"
-                  id="modelZone"
-                >
+                <div style="margin-bottom: 0.75rem">
+                  <label class="field-label" for="modelUrl"
+                    >URL to model file (.pkl, .h5 or .onnx)</label
+                  >
                   <input
-                    type="file"
-                    id="modelFile"
-                    name="model_file"
-                    accept=".pkl,.h5"
+                    class="field-input"
+                    type="url"
+                    id="modelUrl"
+                    name="model_url"
+                    placeholder="https://example.com/model.pkl"
                   />
-                  <div class="upload-main">
-                    <strong>Choose file</strong> or drag &amp; drop
-                  </div>
-                  <div class="upload-hint">.pkl or .h5 &mdash; max 200 MB</div>
+                </div>
+
+                <div class="or-divider">OR</div>
+
+                <div>
+                  <label class="field-label" for="modelFile">Upload model file</label>
                   <div
-                    class="upload-selected"
-                    id="modelName"
-                  ></div>
+                    class="upload-zone"
+                    id="modelZone"
+                  >
+                    <input
+                      type="file"
+                      id="modelFile"
+                      name="model_file"
+                      accept=".pkl,.h5,.onnx"
+                    />
+                    <div class="upload-main">
+                      <strong>Choose file</strong> or drag &amp; drop
+                    </div>
+                    <div class="upload-hint">.pkl, .h5, or .onnx (registered Jamming Classifier) &mdash; max 200 MB</div>
+                    <div
+                      class="upload-selected"
+                      id="modelName"
+                    ></div>
+                  </div>
+                </div>
+
+                <!-- .pkl is ambiguous: ask which kind it is -->
+                <div id="pklKindField" style="margin-top: 0.75rem" hidden>
+                  <span class="field-label" id="pklKindLabel">What kind of .pkl model is this?</span>
+                  <div class="kind-toggle" role="radiogroup" aria-labelledby="pklKindLabel">
+                    <label><input type="radio" name="pklKind" value="tabular" checked />Tabular</label>
+                    <label><input type="radio" name="pklKind" value="code_vulnerability" />Code Vulnerability</label>
+                  </div>
                 </div>
               </div>
 
-              <hr class="sec-sep" />
+              <div id="kindBadge" class="kind-badge" hidden></div>
 
-              <!-- Section 2 -->
-              <div class="sec-head">
-                <div class="sec-num">2</div>
-                <span class="sec-title">Background Data</span>
-                <span class="sec-note">(optional)</span>
-              </div>
+              <!-- Section 2: data file (label/meaning depends on the model type) -->
+              <div id="secData" hidden>
+                <hr class="sec-sep" />
+                <div class="sec-head">
+                  <div class="sec-num"></div>
+                  <span class="sec-title" id="dataTitle"></span>
+                  <span class="sec-note" id="dataNote"></span>
+                </div>
 
-              <div>
-                <label class="field-label"
-                  >Required for string features &mdash; improves SHAP, LIME, and
-                  DiCE quality. For Code Vulnerability models, upload the
-                  labeled reference CSV here instead (skip this if the model
-                  was already registered with one in the Model Library).</label
-                >
-                <div
-                  class="upload-zone"
-                  id="bgZone"
-                >
-                  <input
-                    type="file"
-                    id="bgFile"
-                    name="bg_file"
-                    accept=".csv"
-                  />
-                  <div class="upload-main">
-                    <strong>Choose CSV</strong> or drag &amp; drop
-                  </div>
-                  <div class="upload-hint">
-                    Same column names as your features
-                  </div>
+                <!-- Tabular background CSV / Code Vulnerability reference CSV (both sent as bg_file) -->
+                <div id="bgField" hidden>
+                  <p class="upload-hint" id="bgHelp" style="margin: -0.25rem 0 0.5rem"></p>
                   <div
-                    class="upload-selected"
-                    id="bgName"
-                  ></div>
+                    class="upload-zone"
+                    id="bgZone"
+                  >
+                    <input
+                      type="file"
+                      id="bgFile"
+                      name="bg_file"
+                      accept=".csv"
+                      aria-labelledby="dataTitle"
+                    />
+                    <div class="upload-main">
+                      <strong>Choose CSV</strong> or drag &amp; drop
+                    </div>
+                    <div class="upload-hint" id="bgHint"></div>
+                    <div
+                      class="upload-selected"
+                      id="bgName"
+                    ></div>
+                  </div>
+                </div>
+
+                <!-- Jamming Classifier resource grids -->
+                <div id="inputField" hidden>
+                  <div
+                    class="upload-zone"
+                    id="inputZone"
+                  >
+                    <input
+                      type="file"
+                      id="inputFile"
+                      name="input_file"
+                      accept=".h5,.npz"
+                      aria-labelledby="dataTitle"
+                    />
+                    <div class="upload-main">
+                      <strong>Choose .h5 / .npz</strong> or drag &amp; drop
+                    </div>
+                    <div class="upload-hint">
+                      Resource grids to classify (e.g. sample_grids.h5); labels
+                      in the file enable accuracy and a confusion matrix
+                    </div>
+                    <div
+                      class="upload-selected"
+                      id="inputName"
+                    ></div>
+                  </div>
                 </div>
               </div>
 
-              <hr class="sec-sep" />
+              <!-- Section 3: JSON input -->
+              <div id="secJson" hidden>
+                <hr class="sec-sep" />
+                <div class="sec-head">
+                  <div class="sec-num"></div>
+                  <span class="sec-title" id="jsonTitle"></span>
+                  <span class="sec-note" id="jsonNote"></span>
+                </div>
+                <p class="upload-hint" id="jsonHelp" style="margin: -0.25rem 0 0.5rem"></p>
 
-              <!-- Section 3 -->
-              <div class="sec-head">
-                <div class="sec-num">3</div>
-                <span class="sec-title">Input Features (JSON)</span>
-              </div>
-              <p class="upload-hint" style="margin: -0.25rem 0 0.5rem">
-                For Code Vulnerability models, use
-                <code>{"code": "&lt;source snippet&gt;"}</code> instead of a
-                feature dict.
-              </p>
-
-              <textarea
-                class="field-input json-area"
-                id="jsonInput"
-                name="json"
-                rows="9"
-                required
-              >
+                <textarea
+                  class="field-input json-area"
+                  id="jsonInput"
+                  name="json"
+                  rows="9"
+                  aria-labelledby="jsonTitle"
+                >
 {{ example_json }}</textarea
-              >
+                >
+              </div>
+
+              <p class="upload-hint" id="pickModelHint" style="margin-top: 1rem">
+                Choose a model above &mdash; the inputs it needs will appear here.
+              </p>
 
               <!-- Submit -->
               <button
@@ -829,7 +918,7 @@
                 id="stateIdle"
                 class="w-100"
               >
-                <div class="algo-grid">
+                <div class="algo-grid" id="algoGrid">
                   <div class="algo-tile">
                     <div class="algo-name">SHAP</div>
                     <div class="algo-desc">
@@ -869,7 +958,7 @@
               >
                 <div class="spinner"></div>
                 <p class="proc-title">Running XAI analysis&hellip;</p>
-                <p class="proc-sub">
+                <p class="proc-sub" id="procSub">
                   SHAP, LIME, DiCE, Anchors, and Integrated Gradients<br />
                   are all being computed. This may take a minute.
                 </p>
@@ -978,15 +1067,201 @@
       }
       wireFile("modelFile", "modelName");
       wireFile("bgFile", "bgName");
+      wireFile("inputFile", "inputName");
+
+      // ── Model types: what each one needs on this page ───────────────────────
+      const CODE_TEMPLATE = '{\n  "code": "def handler(request):\\n    ..."\n}';
+      const KIND_UI = {
+        tabular: {
+          badge: "Tabular model",
+          data: {
+            field: "bg",
+            title: "Background Data",
+            note: "(optional)",
+            help: "Representative training rows. Required when any feature is a string; improves SHAP, LIME and DiCE quality.",
+            hint: "Same column names as your features",
+          },
+          json: {
+            title: "Input Features (JSON)",
+            help: 'Feature values as <code>{"features": {...}}</code>.',
+            template: null, // the server-rendered example
+          },
+          algos: [
+            ["SHAP", "Shapley value feature attribution"],
+            ["LIME", "Local linear approximation"],
+            ["DiCE", "Counterfactual explanations"],
+            ["Anchors", "Minimal sufficient rule extraction"],
+            ["Integrated Gradients", "Gradient attribution for neural networks"],
+          ],
+          proc: "SHAP, LIME, DiCE, Anchors, and Integrated Gradients<br />are all being computed. This may take a minute.",
+        },
+        code_vulnerability: {
+          badge: "Code Vulnerability model",
+          data: {
+            field: "bg",
+            title: "Reference CSV",
+            note: "",
+            help: "Labeled historical fixes (METHOD_CHANGE_code + CVE/CWE/CVSS columns). Optional if this exact model is registered in the Model Library with one.",
+            hint: "Builds the nearest-neighbor database",
+          },
+          // A registered model already has its reference CSV: nothing to upload.
+          dataWhenRegistered: null,
+          json: {
+            title: "Source Code (JSON)",
+            help: 'The code to assess as <code>{"code": "..."}</code>.',
+            template: CODE_TEMPLATE,
+          },
+          algos: [
+            ["CodeBERT k-NN", "Most similar historical CVE fixes"],
+            ["CVSS prediction", "Severity and metrics from the neighbors"],
+          ],
+          proc: "Embedding the code and searching the most similar<br />historical vulnerability fixes&hellip;",
+        },
+        code_vulnerability_remote: {
+          badge: "Code Vulnerability model (remote endpoint)",
+          data: null,
+          json: {
+            title: "Source Code (JSON)",
+            help: 'The code to assess as <code>{"code": "..."}</code>. It is sent to the registered endpoint.',
+            template: CODE_TEMPLATE,
+          },
+          algos: [
+            ["Remote endpoint", "Prediction served by the registered URL"],
+            ["CVSS prediction", "Severity and metrics from the neighbors"],
+          ],
+          proc: "Calling the registered prediction endpoint&hellip;",
+        },
+        jamming_cnn: {
+          badge: "Jamming Classifier (ONNX)",
+          data: {
+            field: "input",
+            title: "Input Grid File",
+            note: "",
+            required: true,
+          },
+          json: {
+            title: "Options (JSON)",
+            note: "(optional)",
+            help: 'Leave as <code>{}</code>, or pick the detailed samples with <code>{"explain_indices": [0, 5]}</code>.',
+            template: "{}",
+          },
+          algos: [
+            ["Batch metrics", "Accuracy, confusion matrix, accuracy by JSR"],
+            ["SHAP", "Exact Shapley values over 8 scalar features"],
+            ["Occlusion", "Which symbols / PRBs the CNN relies on"],
+          ],
+          proc: "Classifying the grids and computing SHAP and<br />occlusion maps for the detailed samples&hellip;",
+        },
+      };
 
       // ── Registered model (Model Library) dropdown ──────────────────────────
       const modelRefSelect = document.getElementById("modelRefSelect");
       const modelRefAuthField = document.getElementById("modelRefAuthField");
-      const modelUrlField = document.getElementById("modelUrlField");
-      const modelFileField = document.getElementById("modelFileField");
-      const modelSourceDivider = document.getElementById("modelSourceDivider");
-      const modelUrlFileDivider = document.getElementById("modelUrlFileDivider");
+      const adhocModelFields = document.getElementById("adhocModelFields");
+      const modelFileInput = document.getElementById("modelFile");
+      const modelUrlInput = document.getElementById("modelUrl");
+      const pklKindField = document.getElementById("pklKindField");
+      const jsonInput = document.getElementById("jsonInput");
       let _libraryModels = [];
+      const _exampleJson = jsonInput.value.trim();
+      const _templates = new Set([_exampleJson, CODE_TEMPLATE, "{}"]);
+      let _kind = null;
+
+      function selectedLibraryModel() {
+        return _libraryModels.find((m) => m.ref === modelRefSelect.value) || null;
+      }
+
+      function adhocExt() {
+        const f = modelFileInput.files[0];
+        let name = f ? f.name : "";
+        if (!name && modelUrlInput.value.trim()) {
+          try {
+            name = new URL(modelUrlInput.value.trim()).pathname;
+          } catch {
+            name = "";
+          }
+        }
+        const dot = name.lastIndexOf(".");
+        return dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+      }
+
+      // Which model type the current selection is (null = nothing chosen yet).
+      function detectKind() {
+        const lib = selectedLibraryModel();
+        if (lib) return lib.kind in KIND_UI ? lib.kind : "tabular";
+        const ext = adhocExt();
+        if (ext === "onnx") return "jamming_cnn";
+        if (ext === "h5") return "tabular";
+        if (ext === "pkl")
+          return document.querySelector('input[name="pklKind"]:checked').value;
+        return null;
+      }
+
+      function applyKind() {
+        const usingRef = !!modelRefSelect.value;
+        const lib = selectedLibraryModel();
+        adhocModelFields.hidden = usingRef;
+        modelRefAuthField.hidden = !(lib && lib.auth_header_name);
+        pklKindField.hidden = usingRef || adhocExt() !== "pkl";
+
+        const kind = detectKind();
+        const ui = kind ? KIND_UI[kind] : null;
+        const prevKind = _kind;
+        _kind = kind;
+
+        document.getElementById("pickModelHint").hidden = !!ui;
+        const badge = document.getElementById("kindBadge");
+        badge.hidden = !ui;
+        if (ui) badge.textContent = ui.badge;
+
+        // Section 2 — data file
+        let data = ui ? ui.data : null;
+        if (ui && usingRef && "dataWhenRegistered" in ui) data = ui.dataWhenRegistered;
+        const secData = document.getElementById("secData");
+        secData.hidden = !data;
+        if (data) {
+          document.getElementById("dataTitle").innerHTML =
+            data.title + (data.required ? '<span class="req">*</span>' : "");
+          document.getElementById("dataNote").textContent = data.note || "";
+          document.getElementById("bgField").hidden = data.field !== "bg";
+          document.getElementById("inputField").hidden = data.field !== "input";
+          if (data.field === "bg") {
+            document.getElementById("bgHelp").textContent = data.help;
+            document.getElementById("bgHint").textContent = data.hint;
+          }
+        }
+
+        // Section 3 — JSON
+        const secJson = document.getElementById("secJson");
+        secJson.hidden = !ui;
+        if (ui) {
+          document.getElementById("jsonTitle").textContent = ui.json.title;
+          document.getElementById("jsonNote").textContent = ui.json.note || "";
+          document.getElementById("jsonHelp").innerHTML = ui.json.help;
+          // Swap the template only if the user hasn't typed their own input.
+          const template = ui.json.template ?? _exampleJson;
+          if (kind !== prevKind && _templates.has(jsonInput.value.trim())) {
+            jsonInput.value = template;
+          }
+        }
+
+        // Renumber the visible sections 1, 2, 3...
+        let n = 1;
+        document.querySelectorAll("#reportForm .sec-num").forEach((el) => {
+          const section = el.closest("#secData, #secJson");
+          el.textContent = !section || !section.hidden ? String(n++) : "";
+        });
+
+        // Right-hand idle panel follows the model type.
+        const algos = (ui || KIND_UI.tabular).algos;
+        document.getElementById("algoGrid").innerHTML = algos
+          .map(
+            ([name, desc]) =>
+              `<div class="algo-tile"><div class="algo-name">${name}</div><div class="algo-desc">${desc}</div></div>`,
+          )
+          .join("");
+        document.getElementById("procSub").innerHTML = (ui || KIND_UI.tabular).proc;
+      }
 
       fetch("/api/v1/model-library")
         .then((r) => (r.ok ? r.json() : { models: [] }))
@@ -998,22 +1273,24 @@
             opt.textContent = `${m.name} (${m.kind})`;
             modelRefSelect.appendChild(opt);
           }
+          // Preselect a model passed from the Model Library ("Use this Model").
+          const wanted = new URLSearchParams(location.search).get("model_ref");
+          if (wanted && _libraryModels.some((m) => m.ref === wanted)) {
+            modelRefSelect.value = wanted;
+          }
+          applyKind();
         })
         .catch(() => {
           /* Library listing is a convenience; URL/file upload still works without it. */
         });
 
-      modelRefSelect.addEventListener("change", () => {
-        const selected = _libraryModels.find((m) => m.ref === modelRefSelect.value);
-        const usingRef = !!modelRefSelect.value;
-
-        modelUrlField.style.display = usingRef ? "none" : "block";
-        modelFileField.style.display = usingRef ? "none" : "block";
-        modelSourceDivider.style.display = usingRef ? "none" : "block";
-        modelUrlFileDivider.style.display = usingRef ? "none" : "block";
-        modelRefAuthField.style.display =
-          usingRef && selected && selected.auth_header_name ? "block" : "none";
-      });
+      modelRefSelect.addEventListener("change", applyKind);
+      modelFileInput.addEventListener("change", applyKind);
+      modelUrlInput.addEventListener("input", applyKind);
+      document
+        .querySelectorAll('input[name="pklKind"]')
+        .forEach((r) => r.addEventListener("change", applyKind));
+      applyKind();
 
       // ── Button helpers ───────────────────────────────────────────────────────
       const $btn = () => document.getElementById("submitBtn");
@@ -1042,22 +1319,39 @@
             return;
           }
 
+          if (!_kind) {
+            setState("Error", {
+              message: "Choose a registered model, a model URL, or upload a model file.",
+            });
+            return;
+          }
           const fd = new FormData();
-          fd.append("json", document.getElementById("jsonInput").value);
+          fd.append("json", jsonInput.value);
           const modelRef = modelRefSelect.value;
-          const bg = document.getElementById("bgFile").files[0];
+          // Only send the data file that is visible for this model type.
+          const bgVisible = !document.getElementById("secData").hidden && !document.getElementById("bgField").hidden;
+          const inputVisible = !document.getElementById("secData").hidden && !document.getElementById("inputField").hidden;
+          const bg = bgVisible ? document.getElementById("bgFile").files[0] : null;
+          const inputGrid = inputVisible ? document.getElementById("inputFile").files[0] : null;
+          if (_kind === "jamming_cnn" && !inputGrid) {
+            setState("Error", {
+              message: "Jamming Classifier models need an input grid file (.h5 or .npz).",
+            });
+            return;
+          }
 
           if (modelRef) {
             fd.append("model_ref", modelRef);
             const authVal = document.getElementById("authHeaderValue").value;
-            if (authVal) fd.append("auth_header_value", authVal);
+            if (authVal && !modelRefAuthField.hidden) fd.append("auth_header_value", authVal);
           } else {
-            const mf = document.getElementById("modelFile").files[0];
-            const mu = document.getElementById("modelUrl").value.trim();
+            const mf = modelFileInput.files[0];
+            const mu = modelUrlInput.value.trim();
             if (mf) fd.append("model_file", mf);
             if (mu) fd.append("model_url", mu);
           }
           if (bg) fd.append("bg_file", bg);
+          if (inputGrid) fd.append("input_file", inputGrid);
 
           $btn().disabled = true;
           $btn().textContent = "Submitting…";

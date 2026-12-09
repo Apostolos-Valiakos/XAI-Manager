@@ -1,10 +1,39 @@
 import numpy as np
 
 
-def inspect_model(path: str) -> dict:
+def _inspect_jamming_onnx(path: str, norm_path: str | None, base: dict) -> dict:
+    from analysis.jamming.model import inspect_onnx
+    from analysis.jamming.preprocessing import SCALAR_FEATURE_NAMES, load_norm
+
+    try:
+        sig = inspect_onnx(path)
+    except Exception as e:
+        return {**base, "error": f"Could not load ONNX model: {e}"}
+    result = {
+        **base,
+        "model_type": "ONNX multi-input CNN (jamming classifier)",
+        "n_features": len(SCALAR_FEATURE_NAMES),
+        "feature_names": list(SCALAR_FEATURE_NAMES),
+        "kind_guess": "jamming_cnn",
+        "onnx_inputs": sig["inputs"],
+        "onnx_outputs": sig["outputs"],
+    }
+    if norm_path:
+        try:
+            norm = load_norm(norm_path)
+            result["classes"] = norm["class_names"]
+            result["n_classes"] = len(norm["class_names"])
+        except Exception as e:
+            result["error"] = f"Normalisation file problem: {e}"
+    return result
+
+
+def inspect_model(path: str, norm_path: str | None = None) -> dict:
     """
-    Return a summary dict for a saved sklearn or Keras model.
-    Never raises — on failure returns {"error": "...", ...} so the upload always succeeds.
+    Return a summary dict for a saved sklearn, Keras or ONNX model.
+    `norm_path` (jamming_cnn only) is the paired normalisation .npz, used to
+    report the class names. Never raises — on failure returns
+    {"error": "...", ...} so the upload always succeeds.
     """
     base = {
         "model_type": None,
@@ -19,6 +48,9 @@ def inspect_model(path: str) -> dict:
         "kind_guess": "tabular",
         "error": None,
     }
+
+    if path.lower().endswith(".onnx"):
+        return _inspect_jamming_onnx(path, norm_path, base)
 
     # --- Try sklearn pickle first ---
     try:

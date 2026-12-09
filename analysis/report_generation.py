@@ -328,8 +328,9 @@ def generate_pdf_report(report_data: dict, filepath: Path):
     pdf.multi_cell(0, 5.5, clean_narrative)
     pdf.ln(5)
 
-    # --- 3. Embedded Visualization Plots ---
+    # --- 3. Embedded Visualization Plots (each with a how-to-read / what-it-shows caption) ---
     plots = report_data.get("plots", {})
+    captions = report_data.get("plot_captions") or {}
     output_dir = filepath.parent
 
     for algo_name, plot_filename in plots.items():
@@ -349,12 +350,7 @@ def generate_pdf_report(report_data: dict, filepath: Path):
         )
         pdf.ln(6)
 
-        max_w = 170
-        max_h = pdf.h - pdf.get_y() - pdf.b_margin - 10
-        if max_h < 40:
-            pdf.add_page()
-
-        pdf.image(str(plot_path), x=20, y=pdf.get_y(), w=max_w)
+        _place_image(pdf, plot_path, width=170, caption=captions.get(algo_name))
 
     pdf.output(str(filepath))
 
@@ -522,5 +518,221 @@ def generate_code_vuln_pdf_report(report_data: dict, filepath: Path):
         pdf.set_font("Courier", "", 8)
         pdf.set_text_color(*COLOR_SLATE)
         pdf.multi_cell(0, 4, code[:4000])
+
+    pdf.output(str(filepath))
+
+
+_CAPTION_FONT = 8.5
+_CAPTION_LINE = 4.3
+_CAPTION_PARTS = (("How to read: ", "how", "I"), ("What it shows: ", "what", ""))
+
+
+def _caption_height(pdf, caption: dict | None) -> float:
+    """Height the caption will take, measured without drawing it."""
+    if not caption:
+        return 0.0
+    total = 2.0
+    for label, key, style in _CAPTION_PARTS:
+        pdf.set_font("DejaVu", style, _CAPTION_FONT)
+        total += pdf.multi_cell(
+            170, _CAPTION_LINE, label + _sanitize_text(caption.get(key, "")),
+            dry_run=True, output="HEIGHT",
+        ) + 1.5
+    return total
+
+
+def _draw_caption(pdf, caption: dict | None):
+    """Two-part caption under a chart: how to read it, then what it shows here."""
+    if not caption:
+        return
+    for label, key, style in _CAPTION_PARTS:
+        text = caption.get(key)
+        if not text:
+            continue
+        pdf.set_x(20)
+        pdf.set_font("DejaVu", "B", _CAPTION_FONT)
+        pdf.set_text_color(*COLOR_NAVY)
+        pdf.write(_CAPTION_LINE, label)
+        pdf.set_font("DejaVu", style, _CAPTION_FONT)
+        pdf.set_text_color(*COLOR_SLATE)
+        pdf.write(_CAPTION_LINE, _sanitize_text(text))
+        pdf.ln(_CAPTION_LINE + 1.5)
+    pdf.ln(3)
+
+
+def _place_image(pdf, path: Path, width: float = 170, page_bottom: float = 272,
+                 caption: dict | None = None, title: str | None = None):
+    """
+    Embed an image (plus optional heading above and caption below) at the
+    current y. Heading, image and caption move to a new page together if they
+    won't fit, so they are never split.
+    """
+    if not path.exists():
+        return
+    from PIL import Image
+
+    with Image.open(path) as im:
+        w_px, h_px = im.size
+    height = width * h_px / w_px
+    needed = height + 4 + _caption_height(pdf, caption) + (9 if title else 0)
+    if pdf.get_y() + needed > page_bottom and pdf.get_y() > pdf.t_margin + 30:
+        pdf.add_page()
+    if title:
+        _section_title(pdf, title)
+    pdf.image(str(path), x=20, y=pdf.get_y(), w=width)
+    pdf.set_y(pdf.get_y() + height + 4)
+    _draw_caption(pdf, caption)
+
+
+def _section_title(pdf, text: str):
+    pdf.set_font("DejaVu", "B", 13)
+    pdf.set_text_color(*COLOR_NAVY)
+    pdf.cell(0, 8, text, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.ln(1)
+
+
+def _table(pdf, headers, rows, col_widths):
+    pdf.set_font("DejaVu", "B", 8)
+    pdf.set_fill_color(*COLOR_CARD_BG)
+    pdf.set_draw_color(*COLOR_CARD_BORDER)
+    pdf.set_line_width(0.2)
+    pdf.set_text_color(*COLOR_SLATE)
+    for w, h in zip(col_widths, headers):
+        pdf.cell(w, 6, h, border=1, fill=True, new_x=XPos.RIGHT, new_y=YPos.LAST)
+    pdf.ln()
+    pdf.set_font("DejaVu", "", 8)
+    for r in rows:
+        for w, val in zip(col_widths, r):
+            pdf.cell(w, 5, str(val), border=1, new_x=XPos.RIGHT, new_y=YPos.LAST)
+        pdf.ln()
+    pdf.ln(5)
+
+
+def generate_jamming_pdf_report(report_data: dict, filepath: Path):
+    """
+    Renders the PDF for a jamming-CNN batch analysis: batch KPIs, class
+    distribution / confusion matrix, global scalar-feature importance, then
+    one page per drilldown sample with its SHAP bars and occlusion heatmap.
+    """
+    pdf = PDFReport()
+    pdf.set_margins(20, 20, 20)
+    pdf.add_font("DejaVu", "",  _FONT_REGULAR)
+    pdf.add_font("DejaVu", "B", _FONT_BOLD)
+    pdf.add_font("DejaVu", "I", _FONT_ITALIC)
+    pdf.add_page()
+
+    output_dir = filepath.parent
+    report_id = report_data.get("reportId", "N/A")
+    analysis = report_data.get("analysis", {})
+    metrics = analysis.get("metrics", {})
+    class_names = analysis.get("class_names", [])
+    plots = report_data.get("plots", {})
+    captions = report_data.get("captions") or {}
+
+    # --- 1. KPI Summary Card ---
+    current_y = pdf.get_y()
+    card_height = 24
+    pdf.set_fill_color(*COLOR_CARD_BG)
+    pdf.set_draw_color(*COLOR_CARD_BORDER)
+    pdf.set_line_width(0.3)
+    pdf.rect(20, current_y, 170, card_height, style="FD")
+
+    acc = metrics.get("accuracy")
+    kpis = [
+        ("REPORT IDENTIFIER", str(report_id)),
+        ("GRIDS CLASSIFIED", str(metrics.get("n_samples", "N/A"))),
+        ("ACCURACY", f"{acc:.1%}" if acc is not None else "no labels"),
+    ]
+    for i, (label, value) in enumerate(kpis):
+        x = 25 + i * 56
+        pdf.set_xy(x, current_y + 4)
+        pdf.set_font("DejaVu", "B", 8)
+        pdf.set_text_color(*COLOR_SLATE)
+        pdf.cell(54, 4, label)
+        pdf.set_xy(x, current_y + 10)
+        pdf.set_font("DejaVu", "B", 11)
+        pdf.set_text_color(*COLOR_NAVY)
+        pdf.cell(54, 6, value)
+    pdf.set_xy(20, current_y + card_height + 6)
+
+    pdf.set_font("DejaVu", "I", 8)
+    pdf.set_text_color(*COLOR_SLATE)
+    pdf.multi_cell(
+        0, 5,
+        f"Model: {report_data.get('model_name') or 'jamming CNN (ONNX)'}. "
+        f"Input format: {analysis.get('source_format', 'N/A')}. "
+        f"SHAP: exact Shapley values over the 8 scalar features (image held fixed), "
+        f"background = {analysis.get('shap_background', 'N/A')}. "
+        "Occlusion: each OFDM symbol x PRB patch replaced by the training mean; "
+        "values are the drop in the predicted class's log-odds.",
+    )
+    pdf.ln(3)
+
+    # --- 2. Narrative ---
+    narrative = report_data.get("narrative")
+    if narrative:
+        _section_title(pdf, "Summary")
+        pdf.set_font("DejaVu", "", 9)
+        pdf.set_text_color(*COLOR_SLATE)
+        pdf.multi_cell(0, 5, _sanitize_text(str(narrative)))
+        pdf.ln(4)
+
+    # --- 3. Per-class table ---
+    _section_title(pdf, "Per-Class Results")
+    pred = metrics.get("predicted_distribution", {})
+    true = metrics.get("true_distribution") or {}
+    recall = metrics.get("per_class_recall") or {}
+    rows = []
+    for c in class_names:
+        r = recall.get(c)
+        rows.append([c, true.get(c, "—"), pred.get(c, 0), f"{r:.1%}" if r is not None else "—"])
+    _table(pdf, ["Class", "True count", "Predicted count", "Recall"], rows, [60, 35, 40, 35])
+
+    by_jsr = metrics.get("accuracy_by_jsr") or {}
+    if by_jsr:
+        _section_title(pdf, "Accuracy by Jammer-to-Signal Ratio")
+        _table(
+            pdf, ["JSR", "Samples", "Accuracy"],
+            [[k, v["n"], f"{v['accuracy']:.1%}"] for k, v in by_jsr.items()],
+            [50, 35, 35],
+        )
+
+    # --- 4. Batch-level plots ---
+    for title, fname in plots.items():
+        _place_image(pdf, output_dir / Path(fname).name,
+                     width=150 if "Confusion" not in title else 110,
+                     caption=captions.get(title), title=title)
+
+    # --- 5. Drilldown samples ---
+    for s in analysis.get("samples", []):
+        pdf.add_page()
+        _section_title(pdf, f"Sample #{s['index']} — {s['predicted_class']}")
+        _table(
+            pdf,
+            ["Predicted", "Confidence", "True class", "JSR"],
+            [[
+                s["predicted_class"],
+                f"{s['confidence']:.2%}",
+                s.get("true_class") or "—",
+                s.get("jsr_label") or "—",
+            ]],
+            [55, 35, 50, 30],
+        )
+        sp = s.get("plots", {})
+        sc = s.get("captions", {})
+        if sp.get("shap"):
+            _place_image(pdf, output_dir / Path(sp["shap"]).name, caption=sc.get("shap"))
+
+        # Feature table details the SHAP chart above; keep it in one piece.
+        if pdf.get_y() + 6 + 5 * len(s["shap"]) + 5 > 272:
+            pdf.add_page()
+        _table(
+            pdf, ["Feature", "Raw value", "SHAP"],
+            [[k, f"{s['features'][k]:.4g}", f"{s['shap'][k]:+.4f}"] for k in s["shap"]],
+            [70, 45, 45],
+        )
+
+        if sp.get("occlusion"):
+            _place_image(pdf, output_dir / Path(sp["occlusion"]).name, caption=sc.get("occlusion"))
 
     pdf.output(str(filepath))

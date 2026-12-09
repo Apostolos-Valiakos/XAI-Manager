@@ -299,4 +299,6 @@ class ShapExplainer(BaseExplainer):
             "plots": {"shap": str(plot_path)},
             "weights": raw_weights,
             "shap_uncertainty": shap_std_dict,
+            "base_value": float(base_val),
+            "output_value": float(predicted_val),
         }

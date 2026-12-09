@@ -1,0 +1,151 @@
+XAI MANAGER - REQUIREMENTS FOR LOADING AN ONNX MODEL
+====================================================
+
+ONNX models are supported as the "Jamming Classifier" model kind
+(jamming_cnn): a 5G NR jamming classifier that takes a resource grid plus
+8 scalar features. Any ONNX model that follows the interface below can be
+loaded. An ONNX model with a different interface (other input names,
+shapes or preprocessing) is NOT supported yet.
+
+
+PART 1 - WHAT THE MODEL PROVIDER MUST SUPPLY
+--------------------------------------------
+
+Two files are needed to register the model, plus a data file per report.
+
+1) The model: <name>.onnx
+
+   Exactly these 4 inputs (names must match, all float32, first
+   dimension = batch size N, any value allowed):
+
+     image_input        [N, 14, 288, 2]   resource grid, normalised
+                                          [OFDM symbol, subcarrier, I/Q]
+     chs_input          [N, 1]            comb-hole SNR (dB), normalised
+     energies_input     [N, 4]            log10 energies, normalised:
+                                          empty pilot, empty ref,
+                                          active pilot, data
+     dispersion_input   [N, 3]            normalised: frequency dispersion,
+                                          time dispersion, centroid drift R^2
+
+   Output: the FIRST output of the graph is used, shape [N, C], holding
+   softmax probabilities. C must equal the number of class_names in the
+   normalisation file (point 2), in the same order.
+
+   The model must run on onnxruntime's CPU execution provider.
+
+2) The normalisation file: <name>.npz
+
+   Must load with numpy.load(..., allow_pickle=False), so no
+   Python-object arrays. Required arrays:
+
+     mu_img, std_img                 image mean / std, shape [1, 1, 1, 2]
+     mu_chs, std_chs                 shape [1]
+     mu_energies, std_energies       shape [4]
+     mu_dispersion, std_dispersion   shape [3]
+     class_names                     strings, one per model output column
+     comb_symbols                    DM-RS comb symbol indices, e.g. [2 11 13]
+     pilot_symbols                   symbols the pilot jammer hits, e.g. [2 11]
+     data_symbols                    the remaining data symbols
+
+   Optional:
+     grid_shape                      if present, must be [14 288 2]
+
+   Recommended: name the "no jamming" class so that it starts with
+   "without" or "no " (e.g. "without jamming"). The report then shows
+   the share of grids predicted as jammed.
+
+   The 8 scalar features are computed by the app from the raw grid,
+   exactly as in onnx_classifier_example.py, then normalised with this
+   file. A model trained with different feature definitions gives wrong
+   results without any error, so this must match training.
+
+3) The data to analyse (uploaded with each report): .h5 or .npz
+
+   Accepted layouts:
+
+   a) .h5 capture (e.g. sample_grids.h5)
+        X              [N, 2, 288, 14] or [N, 14, 288, 2]   raw grids
+        Y              optional labels
+        JSR            optional jammer-to-signal ratio in dB (-inf = none)
+        META/labelBase optional; subtracted from Y (e.g. 1 for 1-based)
+
+   b) .npz with raw grids
+        X (or x / grids)   either layout above
+        Y or true_label    optional labels
+        JSR or jsr_db      optional
+        labelBase          optional
+
+   c) .npz already preprocessed (e.g. sample_input.npz)
+        image_input, chs_input, energies_input, dispersion_input
+                           already normalised, same shapes as the model
+                           inputs
+        true_label or Y    optional labels
+        jsr_db or JSR      optional
+
+   Labels are optional. With labels, the report adds accuracy, a
+   confusion matrix and accuracy per JSR level.
+
+   Upload size limit: 500 MB per request by default (setting
+   MAX_UPLOAD_MB).
+
+
+PART 2 - HOW TO LOAD AND RUN IT IN THE APP
+------------------------------------------
+
+Register (once):
+  Model Library -> Model type "Jamming Classifier" -> name ->
+  Model file (.onnx) + Normalisation file (.npz) -> Review -> Upload.
+  The upload is rejected if the .npz is missing required arrays or the
+  .onnx does not have the 4 required inputs.
+
+Generate a report:
+  Analysis page -> pick the registered model -> Input grid file
+  (.h5 / .npz) -> Options JSON -> Generate Report.
+
+  Options JSON:
+    {}                                   default: explains the most
+                                         confident grid of each class
+                                         plus misclassified grids, up
+                                         to 6
+    {"explain_indices": [0, 5, 17]}      explain these grids (max 20)
+    {"max_explain": 10}                  change the default limit (0-20)
+
+  Uploading the .onnx file directly instead of picking it from the
+  library only works if the same file (same SHA-256) is already
+  registered, because the normalisation file comes from the library.
+
+API equivalents:
+  POST /api/v1/model-library/upload    model_kind=jamming_cnn,
+                                       model_file=<.onnx>, norm_file=<.npz>
+  POST /api/v1/generate-report         model_ref=<ref>, input_file=<.h5|.npz>,
+                                       json={} (or the options above)
+
+
+PART 3 - SOFTWARE NEEDED (PYTHON PACKAGES)
+------------------------------------------
+
+On top of the app's normal requirements.txt, ONNX models need:
+
+  onnxruntime>=1.20,<2.0     runs the .onnx model
+  h5py>=3.10,<4.0            reads .h5 grid files
+
+Already required by the app and also used by the ONNX pipeline:
+
+  numpy>=2.0,<3.0            .npz files, feature extraction
+  matplotlib>=3.7,<4.0       charts (heatmaps, SHAP bars)
+  fpdf2>=2.7,<3.0            PDF report
+  Pillow                     image sizing in the PDF (installed with
+                             matplotlib)
+
+Tested with:
+  Python 3.13.13, onnxruntime 1.31.1, h5py 3.14.0, numpy 2.5.3,
+  matplotlib 3.11.1, fpdf2 2.8.8, Pillow 12.3.0
+
+Install (from the project folder):
+  venv\Scripts\pip install -r requirements.txt
+
+Docker: rebuild the image after requirements change
+  docker compose up --build
+
+No GPU is needed; inference runs on the CPU. A 160-grid report takes
+about 12 seconds.

@@ -103,9 +103,13 @@ MODELS_BASELINES_FOLDER = MODELS_FOLDER / "baselines"
 MODELS_BASELINES_FOLDER.mkdir(exist_ok=True)
 MODELS_CODE_VULN_DATA_FOLDER = MODELS_FOLDER / "code_vuln_data"
 MODELS_CODE_VULN_DATA_FOLDER.mkdir(exist_ok=True)
+MODELS_JAMMING_NORM_FOLDER = MODELS_FOLDER / "jamming_norm"
+MODELS_JAMMING_NORM_FOLDER.mkdir(exist_ok=True)
 
-ALLOWED_MODEL_EXTENSIONS = {".pkl", ".h5"}
-ALLOWED_MODEL_KINDS = {"tabular", "code_vulnerability", "code_vulnerability_remote"}
+ALLOWED_MODEL_EXTENSIONS = {".pkl", ".h5", ".onnx"}
+ALLOWED_MODEL_KINDS = {"tabular", "code_vulnerability", "code_vulnerability_remote", "jamming_cnn"}
+# Per-request data files for jamming_cnn models (resource grids)
+ALLOWED_INPUT_EXTENSIONS = {".h5", ".npz"}
 
 
 def _load_library_meta(ref: str) -> dict | None:
@@ -150,11 +154,11 @@ def load_user(user_id):
 @celery.task
 def xai_task(
     model_path, features, output_dir_str, report_id, bg_path, user_id,
-    remote_config=None, cleanup=True,
+    remote_config=None, cleanup=True, input_path=None,
 ):
     return run_agnostic_xai_task(
         model_path, features, output_dir_str, report_id, bg_path, user_id,
-        remote_config=remote_config, cleanup=cleanup,
+        remote_config=remote_config, cleanup=cleanup, input_path=input_path,
     )
 
 
@@ -215,13 +219,15 @@ def index():
                 "Day_4": 0,
                 "Day_7": 1,
                 "Σκληρότητα": 218.9533333,
-                "Weight Loss": 37.57,
+                "WI": 37.57,
                 "L*": 87.15,
                 "a*": 0.32,
                 "b*": 29.44,
             }
         },
         indent=2,
+        # Keep "Σκληρότητα" readable in the textarea instead of \u escapes.
+        ensure_ascii=False,
     )
     return render_template(
         "index.html", current_user=current_user, example_json=example_json
@@ -234,21 +240,33 @@ def model_library():
     return render_template("model_library.html", current_user=current_user)
 
 
-# Serve report files — uses Flask path converter, kept as @app.route
+_REPORT_ID_RE = re.compile(r"^XAIR-\d{8}-[0-9A-F]{6}")
+
+
+# Serve report files — uses Flask path converter, kept as @app.route.
+# Layout: reports/<report_id>/<file>. Old flat links (reports/<file>, from
+# before reports got their own folders) are redirected to the new location.
 @app.route("/reports/<path:filename>")
 @login_required
 def serve_report(filename):
-    safe_name = secure_filename(filename)
-    if not safe_name:
+    parts = filename.split("/")
+    if len(parts) > 2:
+        return "Invalid filename", 400
+    safe_parts = [secure_filename(p) for p in parts]
+    if not all(safe_parts) or safe_parts != parts:
         return "Invalid filename", 400
 
-    file_path = (OUTPUT_DIR / safe_name).resolve()
     output_root = OUTPUT_DIR.resolve()
+    file_path = output_root.joinpath(*safe_parts).resolve()
 
     if not file_path.is_relative_to(output_root):
         return "Access denied", 403
 
-    if not file_path.exists():
+    if not file_path.is_file():
+        if len(safe_parts) == 1:
+            m = _REPORT_ID_RE.match(safe_parts[0])
+            if m and (output_root / m.group(0) / safe_parts[0]).is_file():
+                return redirect(f"/reports/{m.group(0)}/{safe_parts[0]}", code=301)
         return "File not found", 404
 
     return send_file(str(file_path), as_attachment=False)
@@ -274,7 +292,10 @@ def serve_report(filename):
         "For code-vulnerability models (a raw CodeBERT embeddings matrix .pkl): pass "
         "`{\"code\": \"...\"}` instead of a flat feature dict, and use `bg_file` for the "
         "labeled reference CSV (or register one via the Model Library so it's reused "
-        "automatically). Returns download links for the JSON and PDF reports. "
+        "automatically). For jamming CNN models (.onnx registered as kind 'jamming_cnn'): "
+        "upload the resource grids as `input_file` (.h5 or .npz); `json` may be `{}` or "
+        "`{\"explain_indices\": [0, 5], \"max_explain\": 6}` to choose drilldown samples. "
+        "Returns download links for the JSON and PDF reports. "
         "When Celery is configured (Redis broker), the task is queued and a `taskId` is "
         "returned for polling via `GET /api/v1/task-status/{task_id}`."
     ),
@@ -310,9 +331,23 @@ def generate_report(form: GenerateReportForm):
         )
 
     features = data.get("features", data)
+    input_file = request.files.get("input_file")
+    has_input_file = bool(input_file and input_file.filename)
 
-    if not isinstance(features, dict) or not features:
-        return jsonify({"error": "'features' must be a non-empty JSON object"}), 400
+    # jamming_cnn requests carry their data in input_file; the JSON then only
+    # holds optional drilldown options and may legitimately be empty.
+    if not isinstance(features, dict) or (not features and not has_input_file):
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "'features' must be a non-empty JSON object "
+                        "(for Jamming Classifier models, upload the grids as input_file)"
+                    )
+                }
+            ),
+            400,
+        )
 
     model_ref = request.form.get("model_ref")
     model_url = request.form.get("model_url")
@@ -327,6 +362,7 @@ def generate_report(form: GenerateReportForm):
     )
     model_path = None
     bg_path = None
+    input_path = None
     remote_config = None
     # False only when model_path is pointed directly at a permanent Model
     # Library file (via model_ref) rather than a throwaway per-request upload.
@@ -369,7 +405,7 @@ def generate_report(form: GenerateReportForm):
             ext = os.path.splitext(urlparse(model_url).path)[1].lower() or ".pkl"
             if ext not in ALLOWED_MODEL_EXTENSIONS:
                 return (
-                    jsonify({"error": "Model URL must point to a .pkl or .h5 file"}),
+                    jsonify({"error": "Model URL must point to a .pkl, .h5 or .onnx file"}),
                     400,
                 )
 
@@ -383,7 +419,7 @@ def generate_report(form: GenerateReportForm):
         elif model_file and model_file.filename != "":
             ext = os.path.splitext(secure_filename(model_file.filename))[1].lower()
             if ext not in ALLOWED_MODEL_EXTENSIONS:
-                return jsonify({"error": "Model file must be .pkl or .h5"}), 400
+                return jsonify({"error": "Model file must be .pkl, .h5 or .onnx"}), 400
             model_path = UPLOAD_FOLDER / f"{uuid.uuid4().hex}{ext}"
             model_file.save(model_path)
 
@@ -398,6 +434,14 @@ def generate_report(form: GenerateReportForm):
             bg_path = UPLOAD_FOLDER / f"{uuid.uuid4().hex}_bg.csv"
             bg_file.save(bg_path)
 
+        # --- Process Input Data File (jamming_cnn grids) ---
+        if has_input_file:
+            in_ext = os.path.splitext(secure_filename(input_file.filename))[1].lower()
+            if in_ext not in ALLOWED_INPUT_EXTENSIONS:
+                return jsonify({"error": "input_file must be .h5 or .npz"}), 400
+            input_path = UPLOAD_FOLDER / f"{uuid.uuid4().hex}_input{in_ext}"
+            input_file.save(input_path)
+
         # --- Dispatch XAI Task ---
         if app.config.get("CELERY_TASK_ALWAYS_EAGER"):
             result = run_agnostic_xai_task(
@@ -409,6 +453,7 @@ def generate_report(form: GenerateReportForm):
                 current_user.id,
                 remote_config=remote_config,
                 cleanup=cleanup,
+                input_path=str(input_path) if input_path else None,
             )
             return (
                 jsonify(
@@ -426,6 +471,7 @@ def generate_report(form: GenerateReportForm):
             current_user.id,
             remote_config,
             cleanup,
+            str(input_path) if input_path else None,
         )
         return (
             jsonify({"status": "processing", "reportId": report_id, "taskId": task.id}),
@@ -438,6 +484,8 @@ def generate_report(form: GenerateReportForm):
             Path(model_path).unlink(missing_ok=True)
         if bg_path and Path(bg_path).exists():
             Path(bg_path).unlink(missing_ok=True)
+        if input_path and Path(input_path).exists():
+            Path(input_path).unlink(missing_ok=True)
         return jsonify({"error": str(e)}), 500
 
 
@@ -472,7 +520,8 @@ def task_status(path: TaskIdPath):
     },
     summary="Upload a model to the library",
     description=(
-        "Saves a trained model (.pkl or .h5) to the `models/` directory under a filename "
+        "Saves a trained model (.pkl, .h5, or .onnx for model_kind='jamming_cnn' together "
+        "with its normalisation .npz as `norm_file`) to the `models/` directory under a filename "
         "derived from the user-supplied name. A JSON sidecar with metadata is written to `models/meta/`."
     ),
 )
@@ -550,7 +599,24 @@ def upload_model_to_library(form: ModelUploadForm):
 
     ext = os.path.splitext(secure_filename(model_file.filename))[1].lower()
     if ext not in ALLOWED_MODEL_EXTENSIONS:
-        return jsonify({"error": "Model file must be .pkl or .h5"}), 400
+        return jsonify({"error": "Model file must be .pkl, .h5 or .onnx"}), 400
+    if (ext == ".onnx") != (model_kind == "jamming_cnn"):
+        return (
+            jsonify({"error": "ONNX files are only supported as model_kind 'jamming_cnn', and vice versa"}),
+            400,
+        )
+
+    # jamming_cnn models need their training normalisation stats + class names.
+    norm_file = None
+    if model_kind == "jamming_cnn":
+        norm_file = request.files.get("norm_file")
+        if not norm_file or norm_file.filename == "":
+            return (
+                jsonify({"error": "A norm_file (.npz with normalisation stats and class_names) is required for jamming_cnn models"}),
+                400,
+            )
+        if os.path.splitext(secure_filename(norm_file.filename))[1].lower() != ".npz":
+            return jsonify({"error": "norm_file must be a .npz file"}), 400
 
     # code_vulnerability models are a raw embeddings matrix with no labels of
     # their own, so a labeled reference CSV (code + CVE/CWE/CVSS columns) must
@@ -587,8 +653,27 @@ def upload_model_to_library(form: ModelUploadForm):
         reference_csv_filename = f"{slug}.csv"
         reference_csv_file.save(MODELS_CODE_VULN_DATA_FOLDER / reference_csv_filename)
 
+    norm_filename = None
+    if norm_file is not None:
+        norm_filename = f"{slug}.npz"
+        norm_file.save(MODELS_JAMMING_NORM_FOLDER / norm_filename)
+        # Reject an incompatible pair up front rather than at the first report.
+        try:
+            from analysis.jamming.model import OnnxJammingModel
+            from analysis.jamming.preprocessing import load_norm
+
+            load_norm(str(MODELS_JAMMING_NORM_FOLDER / norm_filename))
+            OnnxJammingModel(str(MODELS_FOLDER / filename))
+        except Exception as e:
+            (MODELS_FOLDER / filename).unlink(missing_ok=True)
+            (MODELS_JAMMING_NORM_FOLDER / norm_filename).unlink(missing_ok=True)
+            return jsonify({"error": f"Invalid jamming_cnn model/norm pair: {e}"}), 400
+
     sha256 = hashlib.sha256((MODELS_FOLDER / filename).read_bytes()).hexdigest()
-    inspection = inspect_model(str(MODELS_FOLDER / filename))
+    inspection = inspect_model(
+        str(MODELS_FOLDER / filename),
+        norm_path=str(MODELS_JAMMING_NORM_FOLDER / norm_filename) if norm_filename else None,
+    )
 
     meta = {
         "name": model_name,
@@ -596,6 +681,7 @@ def upload_model_to_library(form: ModelUploadForm):
         "filename": filename,
         "kind": model_kind,
         "reference_csv": reference_csv_filename,
+        "norm_file": norm_filename,
         "uploaded_by": current_user.username,
         "uploaded_at": datetime.now().isoformat(),
         "sha256": sha256,
