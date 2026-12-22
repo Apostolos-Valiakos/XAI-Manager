@@ -446,10 +446,10 @@ def _run_jamming_task(model_path, features, output_dir, report_id, input_path, u
         "pdf": f"/reports/{report_id}/{pdf_filename}",
     }
 
-
+# Implementation STEP 5.4
 def run_agnostic_xai_task(
     model_path, features, output_dir_str, report_id, bg_path, user_id,
-    remote_config=None, cleanup=True, input_path=None,
+    remote_config=None, cleanup=True, input_path=None, model_display_name=None
 ):
     """
     Every report is written to its own folder, <output_dir_str>/<report_id>/,
@@ -461,16 +461,16 @@ def run_agnostic_xai_task(
     try:
         return _run_xai_pipeline(
             model_path, features, report_dir, report_id, bg_path, user_id,
-            remote_config=remote_config, cleanup=cleanup, input_path=input_path,
+            remote_config=remote_config, cleanup=cleanup, input_path=input_path, model_display_name=model_display_name
         )
     except Exception:
         shutil.rmtree(report_dir, ignore_errors=True)
         raise
 
-
+# Implementation STEP 5.4
 def _run_xai_pipeline(
     model_path, features, output_dir, report_id, bg_path, user_id,
-    remote_config=None, cleanup=True, input_path=None,
+    remote_config=None, cleanup=True, input_path=None, model_display_name=None
 ):
     """
     `output_dir` is this report's own folder (reports/<report_id>/).
