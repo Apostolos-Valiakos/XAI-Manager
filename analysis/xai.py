@@ -304,6 +304,7 @@ def _finalize_code_vuln_report(code, prediction, output_dir, report_id, user_id,
         "input_code": code,
         "prediction": prediction,
         "narrative": narrative,
+        "Features_to_attack": None # Implementation : STEP 3
     }
 
     generate_code_vuln_pdf_report(report_payload, pdf_path)
