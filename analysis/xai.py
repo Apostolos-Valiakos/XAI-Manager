@@ -33,7 +33,7 @@ from .code_vuln.reference_store import build_or_load_reference
 from .code_vuln.predictor import predict as predict_code_vulnerability
 from .code_vuln.remote_predictor import predict_remote
 from .jamming.pipeline import run_jamming_analysis
-from analysis.features_to_attack import (  # Implementation STEP 2 
+from analysis.features_to_attack import (
     build_jamming_features_to_attack,
     build_tabular_features_to_attack,
 )
@@ -304,7 +304,7 @@ def _finalize_code_vuln_report(code, prediction, output_dir, report_id, user_id,
         "input_code": code,
         "prediction": prediction,
         "narrative": narrative,
-        "Features_to_attack": None # Implementation : STEP 3
+        "Features_to_attack": None # Code vulnerability models do not provide numerical feature importance scores.
     }
 
     generate_code_vuln_pdf_report(report_payload, pdf_path)
@@ -400,12 +400,12 @@ def _run_jamming_task(model_path, features, output_dir, report_id, input_path, u
     report_payload = {
         "reportId": report_id,
         "model_kind": "jamming_cnn",
-        "model_name": meta.get("name"), # Model Name 
+        "model_name": meta.get("name"),
         "class_names": analysis["class_names"],
         "source_format": analysis["source_format"],
         "metrics": analysis["metrics"],
-        "global_shap": analysis["global_shap"], # SHAP Values
-        "Features_to_attack": build_jamming_features_to_attack(meta.get("name"), analysis["global_shap"]), # add the new field (Implementation STEP 2)
+        "global_shap": analysis["global_shap"],
+        "Features_to_attack": build_jamming_features_to_attack(meta.get("name"), analysis["global_shap"]),
         "shap_background": analysis["shap_background"],
         "samples": json_samples,
         "plots": json_plots,
@@ -446,7 +446,6 @@ def _run_jamming_task(model_path, features, output_dir, report_id, input_path, u
         "pdf": f"/reports/{report_id}/{pdf_filename}",
     }
 
-# Implementation STEP 5.4
 def run_agnostic_xai_task(
     model_path, features, output_dir_str, report_id, bg_path, user_id,
     remote_config=None, cleanup=True, input_path=None, model_display_name=None
@@ -455,6 +454,9 @@ def run_agnostic_xai_task(
     Every report is written to its own folder, <output_dir_str>/<report_id>/,
     holding the JSON, the PDF and all plots. If generation fails, that folder
     is removed so no half-finished report is left behind.
+
+    `model_display_name` preserves the original model filename or URL
+    for models that are not registered in the Model Library.
     """
     report_dir = Path(output_dir_str) / report_id
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -467,7 +469,6 @@ def run_agnostic_xai_task(
         shutil.rmtree(report_dir, ignore_errors=True)
         raise
 
-# Implementation STEP 5.4
 def _run_xai_pipeline(
     model_path, features, output_dir, report_id, bg_path, user_id,
     remote_config=None, cleanup=True, input_path=None, model_display_name=None
@@ -484,6 +485,9 @@ def _run_xai_pipeline(
     Model Library entry directly (model_path pointing at models/<file>
     instead of a fresh upload) MUST pass cleanup=False — otherwise the
     permanent library file gets deleted after its first use.
+
+    `model_display_name` preserves the original model filename or URL
+    for models that are not registered in the Model Library.
     """
     is_nn = False
     is_classifier = False
@@ -682,7 +686,6 @@ def _run_xai_pipeline(
             except Exception:
                 pass
 
-        # Implementation STEP 4 
         # Convert LIME conditions to feature names and retain the strongest weights.
         lime_features = {}
         # The same logic as in the _consistency_check() function.
@@ -690,7 +693,7 @@ def _run_xai_pipeline(
         for condition, weight in (weights_dict.get("lime") or {}).items() :
             name = _extract_lime_feature(condition, data_context["feature_names"])
             if name not in lime_features or abs(weight) > abs(lime_features[name]):
-                lime_features[name] = weight 
+                lime_features[name] = weight
 
         # Determine the model name.
         if meta is not None:
@@ -781,7 +784,7 @@ def _run_xai_pipeline(
 
         # Build custom JSON payload (without risk_summary, with weights, with reports/ paths)
         json_report_data = {
-            "Features_to_attack": features_to_attack_tabular, # Add new field (Implementation STEP 4)
+            "Features_to_attack": features_to_attack_tabular,
             "reportId": report_id,
             "prediction": float(pred_val),
             "xai_rationale": {"narrative": xai_narrative.strip()},
@@ -793,7 +796,6 @@ def _run_xai_pipeline(
             "shap_uncertainty": shap_uncertainty,
             "flat_neighborhood_warning": flat_neighborhood_warning,
             "plot_captions": plot_captions,
-            
         }
 
         # Save out clean JSON block

@@ -1,6 +1,4 @@
 """
-Implementation : STEP 1
-
 Utilities for building the Features_to_attack field
 from existing XAI feature importance scores.
 """
@@ -50,7 +48,7 @@ def _build_payload(model_name, normalized_weights, metric, method):
     # Sort feature names (keys) in descending order by their normalised weights.
     sorted_keys = sorted(
         normalized_weights,
-        key=lambda t: normalized_weights[t], 
+        key=lambda t: normalized_weights[t],
         reverse=True,  # Descending order
     )
 
@@ -104,4 +102,4 @@ def build_tabular_features_to_attack(model_name, shap_dict, lime_dict):
             return None
 
         return _build_payload(model_name, final_features, COMBINED_METRIC, COMBINED_METHOD)
-
+    
