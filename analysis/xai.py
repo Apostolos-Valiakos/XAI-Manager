@@ -33,6 +33,10 @@ from .code_vuln.reference_store import build_or_load_reference
 from .code_vuln.predictor import predict as predict_code_vulnerability
 from .code_vuln.remote_predictor import predict_remote
 from .jamming.pipeline import run_jamming_analysis
+from analysis.features_to_attack import (  # Implementation STEP 2 
+    build_jamming_features_to_attack,
+    build_tabular_features_to_attack,
+)
 from .captions import build_tabular_captions
 from .url_safety import is_safe_url
 from .xai_algos.shap_exp import ShapExplainer
@@ -395,11 +399,12 @@ def _run_jamming_task(model_path, features, output_dir, report_id, input_path, u
     report_payload = {
         "reportId": report_id,
         "model_kind": "jamming_cnn",
-        "model_name": meta.get("name"),
+        "model_name": meta.get("name"), # Model Name 
         "class_names": analysis["class_names"],
         "source_format": analysis["source_format"],
         "metrics": analysis["metrics"],
-        "global_shap": analysis["global_shap"],
+        "global_shap": analysis["global_shap"], # SHAP Values
+        "Features_to_attack": build_jamming_features_to_attack(meta.get("name"), analysis["global_shap"]), # add the new field (Implementation STEP 2)
         "shap_background": analysis["shap_background"],
         "samples": json_samples,
         "plots": json_plots,
