@@ -154,11 +154,11 @@ def load_user(user_id):
 @celery.task
 def xai_task(
     model_path, features, output_dir_str, report_id, bg_path, user_id,
-    remote_config=None, cleanup=True, input_path=None,
+    remote_config=None, cleanup=True, input_path=None, model_display_name=None
 ):
     return run_agnostic_xai_task(
         model_path, features, output_dir_str, report_id, bg_path, user_id,
-        remote_config=remote_config, cleanup=cleanup, input_path=input_path,
+        remote_config=remote_config, cleanup=cleanup, input_path=input_path, model_display_name=model_display_name
     )
 
 
@@ -364,6 +364,7 @@ def generate_report(form: GenerateReportForm):
     bg_path = None
     input_path = None
     remote_config = None
+    model_display_name = None  # Preserve the original model name for JSON reports.
     # False only when model_path is pointed directly at a permanent Model
     # Library file (via model_ref) rather than a throwaway per-request upload.
     cleanup = True
@@ -375,6 +376,7 @@ def generate_report(form: GenerateReportForm):
             if not meta:
                 return jsonify({"error": f"No registered model found for ref '{model_ref}'"}), 400
 
+            model_display_name = meta.get("name")
             kind = meta.get("kind", "tabular")
             if kind == "code_vulnerability_remote":
                 endpoint_url = meta.get("endpoint_url")
@@ -398,6 +400,7 @@ def generate_report(form: GenerateReportForm):
                 cleanup = False  # permanent library file — never delete it
 
         elif model_url and model_url.strip():
+            model_display_name = model_url
             safe, err = _is_safe_url(model_url)
             if not safe:
                 return jsonify({"error": f"Invalid model URL: {err}"}), 400
@@ -417,6 +420,7 @@ def generate_report(form: GenerateReportForm):
                         f.write(chunk)
 
         elif model_file and model_file.filename != "":
+            model_display_name = model_file.filename
             ext = os.path.splitext(secure_filename(model_file.filename))[1].lower()
             if ext not in ALLOWED_MODEL_EXTENSIONS:
                 return jsonify({"error": "Model file must be .pkl, .h5 or .onnx"}), 400
@@ -454,6 +458,7 @@ def generate_report(form: GenerateReportForm):
                 remote_config=remote_config,
                 cleanup=cleanup,
                 input_path=str(input_path) if input_path else None,
+                model_display_name=model_display_name,
             )
             return (
                 jsonify(
@@ -472,6 +477,7 @@ def generate_report(form: GenerateReportForm):
             remote_config,
             cleanup,
             str(input_path) if input_path else None,
+            model_display_name=model_display_name,
         )
         return (
             jsonify({"status": "processing", "reportId": report_id, "taskId": task.id}),
