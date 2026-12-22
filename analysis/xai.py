@@ -682,6 +682,25 @@ def _run_xai_pipeline(
             except Exception:
                 pass
 
+        # Implementation STEP 4 
+        # Convert LIME conditions to feature names and retain the strongest weights.
+        lime_features = {}
+        # The same logic as in the _consistency_check() function.
+        # Use an empty dictionary if LIME weights are missing to avoid errors.
+        for condition, weight in (weights_dict.get("lime") or {}).items() :
+            name = _extract_lime_feature(condition, data_context["feature_names"])
+            if name not in lime_features or abs(weight) > abs(lime_features[name]):
+                lime_features[name] = weight 
+
+        # Determine the model name.
+        if meta is not None:
+            model_name = meta["name"]
+        else:
+            model_name = model_display_name
+
+        # Build the Features_to_attack payload for tabular models.
+        features_to_attack_tabular = build_tabular_features_to_attack(model_name, weights_dict.get("shap"), lime_features)
+
         # --- STEP 4.7: Flat Local Neighborhood Detection ---
         # When no real background CSV is provided, the synthetic background is just
         # small noise around the single input row. A shallow/regularized model can
@@ -762,6 +781,7 @@ def _run_xai_pipeline(
 
         # Build custom JSON payload (without risk_summary, with weights, with reports/ paths)
         json_report_data = {
+            "Features_to_attack": features_to_attack_tabular, # Add new field (Implementation STEP 4)
             "reportId": report_id,
             "prediction": float(pred_val),
             "xai_rationale": {"narrative": xai_narrative.strip()},
@@ -773,6 +793,7 @@ def _run_xai_pipeline(
             "shap_uncertainty": shap_uncertainty,
             "flat_neighborhood_warning": flat_neighborhood_warning,
             "plot_captions": plot_captions,
+            
         }
 
         # Save out clean JSON block
